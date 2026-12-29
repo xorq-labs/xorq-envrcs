@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests .envrcs/.envrc.gitignore and .envrcs/.envrc.from-template in scratch
-# git repos.
+# Tests .envrcs/.envrc.gitignore and .envrcs/.envrc.from-template, and one
+# refusal of .envrcs/.envrc.sops, in scratch git repos.
 #
 # Each case loads a fragment through a source_env that pushd's into .envrcs/
 # as direnv's does, so a path missing its $direnv_root prefix fails here as
@@ -385,6 +385,23 @@ check "from-template: git failing creates neither file" \
     test ! -e "$r/.envrcs/.envrc.secrets" -a ! -e "$r/.envrcs/.envrc.user"
 check "from-template: ... and says git could not tell, not 'not ignored'" \
     grep -q 'git could not say' "$r.err"
+
+# --- .envrc.sops ---
+
+# sops and direnv are stand-ins: sops prints a "decrypted" bundle, and direnv
+# rejects it in direnv 2.37.1's words, which quote the line.
+r=$work/p1
+scratch_repo "$r"
+cp "$repo"/.envrcs/{.envrc.sops,sops-*} "$r/.envrcs/"
+mkdir "$r/bin"
+printf '%s\n' '#!/bin/sh' 'echo "BAD LINE fake-secret"' >"$r/bin/sops"
+printf '%s\n' '#!/bin/sh' 'echo "direnv: error invalid line: $(cat)" >&2' 'exit 1' >"$r/bin/direnv"
+chmod +x "$r/bin/sops" "$r/bin/direnv"
+: >"$r/bundle"
+echo '. ./.envrc.sops; use_sops "$direnv_root/bundle"' >"$r/.envrcs/.envrc.probe"
+PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
+check "sops: a bundle direnv rejects is reported" grep -q '^log_error: direnv dotenv failed' "$r.err"
+check "sops: ... without the decrypted line" eval "! grep -q fake-secret '$r.err'"
 
 # --- both, under strict_env ---
 

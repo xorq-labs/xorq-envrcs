@@ -230,6 +230,8 @@ The `direnv dotenv` parse is captured and checked for the same reason. The
 two parsers do not agree: sops will happily encrypt `NOTE=he said "hi"`, and
 `direnv dotenv` rejects the decrypted result as an invalid line. Piped
 straight into `eval`, that is an empty environment reported as success.
+The error names the bundle but not the line, because direnv's own message
+quotes the line it rejects, secret included.
 
 Only `dotenv` bundles are supported. The `output_type` parameter exists to
 reject anything else: any other type would have to be `eval`d as shell, and a
