@@ -240,7 +240,12 @@ not a parse error (direnv not on `PATH`). To find the line, run
 parse, and prints the number of the first line direnv rejects, never the
 line. The number matches what
 `sops --input-type dotenv --output-type dotenv <bundle>` opens for editing.
-Piping `sops -d <bundle>` into `direnv dotenv` yourself prints the line.
+It needs the key `use_sops` had: where `.envrc` gives it as a prefix to the
+call, as `.envrc.secrets.template` does for the demo bundle, give the same
+prefix here, e.g.
+`SOPS_AGE_KEY_FILE=.envrcs/demo-age-key.txt .envrcs/sops-dotenv-check .envrcs/.env.secrets.demo.sops-encrypted`.
+Piping `sops --decrypt --input-type dotenv --output-type dotenv <bundle>`
+into `direnv dotenv bash /dev/stdin` yourself prints the line.
 
 Only `dotenv` bundles are supported. The `output_type` parameter exists to
 reject anything else: any other type would have to be `eval`d as shell, and a

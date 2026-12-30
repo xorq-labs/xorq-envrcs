@@ -171,9 +171,16 @@ use_sops() {
     # is unambiguous. All of direnv's stderr is dropped: its parse error
     # quotes the line it rejects, which here is a decrypted secret. That also
     # hides a non-parse failure (direnv not on PATH), so the message below
-    # does not claim which it was.
+    # does not claim which it was. The pointer names the bundle by the
+    # absolute path sops just read: a relative one is relative to $PWD here
+    # (.envrcs/ under source_env), not to wherever the operator pastes it.
     _sops_parsed=$(printf '%s\n' "$_sops_decrypted" | direnv dotenv bash /dev/stdin 2>/dev/null) || {
-        log_error "direnv dotenv failed on $_sops_path (its stderr is not shown: a parse error there quotes the decrypted line; $_sops_envrcs/sops-dotenv-check $_sops_path names the line without printing it)"
+        local _sops_abs
+        case $_sops_path in
+        /*) _sops_abs=$_sops_path ;;
+        *) _sops_abs=$PWD/$_sops_path ;;
+        esac
+        log_error "direnv dotenv failed on $_sops_path (its stderr is not shown: a parse error there quotes the decrypted line; $(printf '%q %q' "$_sops_envrcs/sops-dotenv-check" "$_sops_abs"), with the same sops key, names the line without printing it)"
         return 1
     }
 

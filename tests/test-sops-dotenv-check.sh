@@ -18,10 +18,12 @@ failures=0
 
 bin=$work/bin
 mkdir -p "$bin"
+# Each stub records its arguments in $work/<name>.args; sops also records
+# the SOPS_GPG_EXEC it ran under.
 # shellcheck disable=SC2016 # for the stubs to expand
-printf '#!/usr/bin/env bash\nprintf "%%s" "$STUB_BUNDLE"\nexit "${STUB_RC:-0}"\n' >"$bin/sops"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" "${SOPS_GPG_EXEC-}" >%q\nprintf "%%s" "$STUB_BUNDLE"\nexit "${STUB_RC:-0}"\n' "$work/sops.args" >"$bin/sops"
 # shellcheck disable=SC2016 # for the stubs to expand
-printf '#!/usr/bin/env bash\ncat >/dev/null\nprintf "%%s\\n" "${STUB_ERR-}" >&2\nexit "${STUB_DIRENV_RC:-1}"\n' >"$bin/direnv"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >%q\ncat >/dev/null\nprintf "%%s\\n" "${STUB_ERR-}" >&2\nexit "${STUB_DIRENV_RC:-1}"\n' "$work/direnv.args" >"$bin/direnv"
 chmod +x "$bin/sops" "$bin/direnv"
 
 red=$'\e[31m' plain=$'\e[0m'
@@ -50,6 +52,30 @@ one_line() { [ "$(wc -l <"$work/err")" -eq 1 ]; }
 STUB_BUNDLE=$'A=1\nC=3\n' STUB_ERR='' STUB_DIRENV_RC=0 run b
 check "accepted: exits 0" status 0
 check "accepted: ... and says so" grep -qF 'b: direnv dotenv accepts every line' "$work/out"
+# Without the types sops reads a .sops-encrypted file as JSON and fails.
+check "sops: decrypts as dotenv" \
+    grep -qx -- '--decrypt --input-type dotenv --output-type dotenv b' "$work/sops.args"
+check "sops: ... under the no-tty gpg rule" \
+    grep -qx -- "$repo/.envrcs/sops-gpg-no-pinentry" "$work/sops.args"
+check "direnv: parses as dotenv for bash" grep -qx 'dotenv bash /dev/stdin' "$work/direnv.args"
+
+# Only the sops stub and the tools the script itself needs: no direnv.
+nodirenv=$work/nodirenv
+mkdir -p "$nodirenv"
+for t in bash dirname; do ln -s "$(type -P "$t")" "$nodirenv/$t"; done
+ln -s "$bin/sops" "$nodirenv/sops"
+rc=0
+STUB_BUNDLE=$'A=1\nBAD fake-secret\n' PATH=$nodirenv \
+    "$repo/.envrcs/sops-dotenv-check" b </dev/null >"$work/out" 2>"$work/err" || rc=$?
+check "direnv missing: exits 1" status 1
+check "direnv missing: ... and says so" says 'direnv is not on PATH'
+
+# A shape check, since no portable run shows it: bash 5.2 writes a
+# here-string past the pipe size to a temp file (seen under strace; before
+# bash 5.1, by its changelog, any size), falling back to /tmp when $TMPDIR
+# is unusable, so the decrypted bundle would reach disk with every case
+# above still passing.
+check "script: no here-string or here-doc" eval "! grep -q '<<' '$repo/.envrcs/sops-dotenv-check'"
 
 STUB_BUNDLE=$'A=1\nBAD fake-secret\nC=3\n' STUB_ERR=$(said 'BAD fake-secret') run b
 check "rejected: exits 1" status 1
