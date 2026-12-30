@@ -23,7 +23,7 @@ mkdir -p "$bin"
 # shellcheck disable=SC2016 # for the stubs to expand
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" "${SOPS_GPG_EXEC-}" >%q\nprintf "%%s" "$STUB_BUNDLE"\nexit "${STUB_RC:-0}"\n' "$work/sops.args" >"$bin/sops"
 # shellcheck disable=SC2016 # for the stubs to expand
-printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >%q\ncat >/dev/null\nprintf "%%s\\n" "${STUB_ERR-}" >&2\nexit "${STUB_DIRENV_RC:-1}"\n' "$work/direnv.args" >"$bin/direnv"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >%q\nprintf "%%s\\n" "${decrypted-unset}" >%q\ncat >/dev/null\nprintf "%%s\\n" "${STUB_ERR-}" >&2\nexit "${STUB_DIRENV_RC:-1}"\n' "$work/direnv.args" "$work/direnv.decrypted" >"$bin/direnv"
 chmod +x "$bin/sops" "$bin/direnv"
 
 red=$'\e[31m' plain=$'\e[0m'
@@ -83,8 +83,22 @@ check "rejected: ... and names line 2" says 'b: direnv dotenv rejects line 2;'
 check "rejected: ... without the line" no_leak
 
 STUB_BUNDLE=$'A=1\nBAD fake-secret\nC=3\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') run b
-check "identical rejected lines: names both" says 'rejects one of the identical lines 2,4;'
+check "identical rejected lines: names the first" says 'rejects line 2;'
 check "identical rejected lines: ... without the line" no_leak
+
+STUB_BUNDLE=$'A=1\nBAD fake-secret and more\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') run b
+check "a longer line starting with the rejected one: not taken for it" says 'rejects line 3;'
+
+# read without -r would drop the backslash; without IFS= the edge spaces.
+STUB_BUNDLE=$'A=1\n  M=a\\rb fake-secret  \n' STUB_ERR=$(said '  M=a\rb fake-secret  ') run b
+check "a line with a backslash and edge spaces: named" says 'rejects line 2;'
+
+# A caller's exported name must not carry the bundle into direnv's
+# environment.
+rc=0
+decrypted=x STUB_BUNDLE=$'A=1\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') \
+    PATH=$bin:$PATH "$repo/.envrcs/sops-dotenv-check" b </dev/null >"$work/out" 2>"$work/err" || rc=$?
+check "exported 'decrypted' in the caller: direnv does not get it" grep -qx unset "$work/direnv.decrypted"
 
 STUB_BUNDLE=$'A=1\r\nBAD fake-secret\r\nC=3\r\n' STUB_ERR=$(said 'BAD fake-secret') run b
 check "CRLF bundle: names line 2" says 'rejects line 2;'
@@ -93,6 +107,7 @@ STUB_BUNDLE=$'A=1\nC=3\n' STUB_ERR=$(said 'other fake-secret') run b
 check "rejected line not in the bundle: exits 1" status 1
 check "rejected line not in the bundle: ... and says so" says 'matches no single line'
 check "rejected line not in the bundle: ... without the line" no_leak
+check "rejected line not in the bundle: ... and stops there" one_line
 
 STUB_BUNDLE=$'A=1\n' STUB_ERR='direnv: something else: fake-secret' run b
 check "unknown direnv message: exits 1" status 1
@@ -115,6 +130,8 @@ check "exported xtrace: ... with no line in the trace" no_leak
 
 run
 check "no bundle: exits 2" status 2
+run b c
+check "two bundles: exits 2" status 2
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures failed"
