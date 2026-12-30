@@ -40,8 +40,8 @@ helpers, path conventions, and the concatenated-bundle design.
 ## merging
 
 PRs are squash-merged, the only method the repo allows. The squash title
-defaults to the PR title, or to the commit's subject on a one-commit branch,
-and the message to the branch's commit messages. No CI runs: before merging,
+defaults to the PR title and the message to the PR body, so the body is what
+lands on main; the branch's commit messages do not. No CI runs: before merging,
 run `bash tests/test-fragments.sh` and `bash tests/test-sops-exec.sh` on the
 head with main merged in. A pass says nothing about `.envrc` or the other
 fragments, `.envrc.sops` and `.envrc.kata` included.
