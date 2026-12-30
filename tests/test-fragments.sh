@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests .envrcs/.envrc.gitignore and .envrcs/.envrc.from-template, and one
-# refusal of .envrcs/.envrc.sops, in scratch git repos.
+# Tests .envrcs/.envrc.gitignore and .envrcs/.envrc.from-template, and the
+# direnv dotenv step of .envrcs/.envrc.sops's use_sops, in scratch git repos.
 #
 # Each case loads a fragment through a source_env that pushd's into .envrcs/
 # as direnv's does, so a path missing its $direnv_root prefix fails here as
@@ -398,10 +398,26 @@ printf '%s\n' '#!/bin/sh' 'echo "BAD LINE fake-secret"' >"$r/bin/sops"
 printf '%s\n' '#!/bin/sh' 'echo "direnv: error invalid line: $(cat)" >&2' 'exit 1' >"$r/bin/direnv"
 chmod +x "$r/bin/sops" "$r/bin/direnv"
 : >"$r/bundle"
-echo '. ./.envrc.sops; use_sops "$direnv_root/bundle"' >"$r/.envrcs/.envrc.probe"
+echo '. ./.envrc.sops; use_sops "$direnv_root/bundle"; echo "use_sops rc=$?" >&2' >"$r/.envrcs/.envrc.probe"
 PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
 check "sops: a bundle direnv rejects is reported" grep -q '^log_error: direnv dotenv failed' "$r.err"
+check "sops: ... and says direnv's stderr is withheld" grep -q 'its stderr is not shown' "$r.err"
+check "sops: ... and use_sops returns 1" grep -qx 'use_sops rc=1' "$r.err"
 check "sops: ... without the decrypted line" eval "! grep -q fake-secret '$r.err'"
+
+# The clean-input twin: a stand-in direnv that accepts the bundle and prints
+# what direnv 2.37.1's `dotenv bash` prints for GOOD=ok.
+r=$work/p2
+scratch_repo "$r"
+cp "$repo"/.envrcs/{.envrc.sops,sops-*} "$r/.envrcs/"
+mkdir "$r/bin"
+printf '%s\n' '#!/bin/sh' 'echo "GOOD=ok"' >"$r/bin/sops"
+printf '%s\n' '#!/bin/sh' 'cat >/dev/null' "printf '%s\\n' \"export GOOD=\$'ok';\"" >"$r/bin/direnv"
+chmod +x "$r/bin/sops" "$r/bin/direnv"
+: >"$r/bundle"
+echo '. ./.envrc.sops; use_sops "$direnv_root/bundle"; echo "use_sops rc=$? GOOD=${GOOD-unset}" >&2' >"$r/.envrcs/.envrc.probe"
+PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
+check "sops: a bundle direnv accepts loads" grep -qx 'use_sops rc=0 GOOD=ok' "$r.err"
 
 # --- both, under strict_env ---
 

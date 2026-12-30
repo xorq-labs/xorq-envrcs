@@ -168,10 +168,12 @@ use_sops() {
     # decrypts but is malformed would eval to nothing and report success.
     # printf, not echo: echo's treatment of option-like strings and
     # backslashes depends on shell options (xpg_echo), and printf '%s\n'
-    # is unambiguous. direnv's own error is dropped because it quotes the line
-    # it rejects, which here is a decrypted secret.
+    # is unambiguous. All of direnv's stderr is dropped: its parse error
+    # quotes the line it rejects, which here is a decrypted secret. That also
+    # hides a non-parse failure (direnv not on PATH), so the message below
+    # does not claim which it was.
     _sops_parsed=$(printf '%s\n' "$_sops_decrypted" | direnv dotenv bash /dev/stdin 2>/dev/null) || {
-        log_error "direnv dotenv failed to parse $_sops_path (its error is not shown: it quotes the decrypted line)"
+        log_error "direnv dotenv failed on $_sops_path (its stderr is not shown: a parse error there quotes the decrypted line)"
         return 1
     }
 
