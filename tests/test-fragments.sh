@@ -392,6 +392,9 @@ check "from-template: ... and says git could not tell, not 'not ignored'" \
 # rejects it in direnv 2.37.1's words, which quote the line.
 r=$work/p1
 scratch_repo "$r"
+# sops-* is read from the working tree, so an untracked .envrcs/sops-*
+# directory would fail this cp under set -e. Nothing in the repo makes one
+# (sops_wrap writes under the layout dir); accepted, not guarded.
 cp "$repo"/.envrcs/{.envrc.sops,sops-*} "$r/.envrcs/"
 mkdir "$r/bin"
 printf '%s\n' '#!/bin/sh' 'echo "BAD LINE fake-secret"' >"$r/bin/sops"
@@ -402,6 +405,7 @@ echo '. ./.envrc.sops; use_sops "$direnv_root/bundle"; echo "use_sops rc=$?" >&2
 PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
 check "sops: a bundle direnv rejects is reported" grep -q '^log_error: direnv dotenv failed' "$r.err"
 check "sops: ... and says direnv's stderr is withheld" grep -q 'its stderr is not shown' "$r.err"
+check "sops: ... and names the script that finds the line" grep -qF "$r/.envrcs/sops-dotenv-check $r/bundle names the line" "$r.err"
 check "sops: ... and use_sops returns 1" grep -qx 'use_sops rc=1' "$r.err"
 check "sops: ... without the decrypted line" eval "! grep -q fake-secret '$r.err'"
 

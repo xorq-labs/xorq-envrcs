@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Tests .envrcs/sops-dotenv-check, called directly. `sops` is a stub that
+# prints $STUB_BUNDLE as the decrypted bundle and exits $STUB_RC (default
+# 0); `direnv` is a stub that prints $STUB_ERR to stderr and exits
+# $STUB_DIRENV_RC (default 1), so no key, no real bundle and no direnv are
+# involved, and every value here is a dummy. The rejected-line messages are
+# direnv 2.37.1's (`direnv dotenv bash /dev/stdin` on throwaway lines, read
+# with od -c): `ESC[31mdirenv: error invalid line: <line>ESC[0m`, first
+# rejected line only, trailing CR dropped. Needs bash.
+#
+# Usage: tests/test-sops-dotenv-check.sh   (tests the working tree it sits in)
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+work=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$work"' EXIT
+failures=0
+
+bin=$work/bin
+mkdir -p "$bin"
+# shellcheck disable=SC2016 # for the stubs to expand
+printf '#!/usr/bin/env bash\nprintf "%%s" "$STUB_BUNDLE"\nexit "${STUB_RC:-0}"\n' >"$bin/sops"
+# shellcheck disable=SC2016 # for the stubs to expand
+printf '#!/usr/bin/env bash\ncat >/dev/null\nprintf "%%s\\n" "${STUB_ERR-}" >&2\nexit "${STUB_DIRENV_RC:-1}"\n' >"$bin/direnv"
+chmod +x "$bin/sops" "$bin/direnv"
+
+red=$'\e[31m' plain=$'\e[0m'
+said() { printf '%s%s%s' "$red" "direnv: error invalid line: $1" "$plain"; }
+
+# Run the script on bundle path b with the stubs; status to $rc, stdout to
+# $work/out, stderr to $work/err. No tty on any fd, as in a test run.
+run() {
+    rc=0
+    PATH=$bin:$PATH "$repo/.envrcs/sops-dotenv-check" "$@" </dev/null >"$work/out" 2>"$work/err" || rc=$?
+}
+
+check() { # <name> <command>...
+    if "${@:2}"; then
+        echo "ok   $1"
+    else
+        echo "FAIL $1"
+        failures=$((failures + 1))
+    fi
+}
+status() { [ "$rc" = "$1" ]; }
+says() { grep -qF -- "$1" "$work/err"; }
+no_leak() { ! grep -q fake-secret "$work/out" "$work/err"; }
+one_line() { [ "$(wc -l <"$work/err")" -eq 1 ]; }
+
+STUB_BUNDLE=$'A=1\nC=3\n' STUB_ERR='' STUB_DIRENV_RC=0 run b
+check "accepted: exits 0" status 0
+check "accepted: ... and says so" grep -qF 'b: direnv dotenv accepts every line' "$work/out"
+
+STUB_BUNDLE=$'A=1\nBAD fake-secret\nC=3\n' STUB_ERR=$(said 'BAD fake-secret') run b
+check "rejected: exits 1" status 1
+check "rejected: ... and names line 2" says 'b: direnv dotenv rejects line 2;'
+check "rejected: ... without the line" no_leak
+
+STUB_BUNDLE=$'A=1\nBAD fake-secret\nC=3\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') run b
+check "identical rejected lines: names both" says 'rejects one of the identical lines 2,4;'
+check "identical rejected lines: ... without the line" no_leak
+
+STUB_BUNDLE=$'A=1\r\nBAD fake-secret\r\nC=3\r\n' STUB_ERR=$(said 'BAD fake-secret') run b
+check "CRLF bundle: names line 2" says 'rejects line 2;'
+
+STUB_BUNDLE=$'A=1\nC=3\n' STUB_ERR=$(said 'other fake-secret') run b
+check "rejected line not in the bundle: exits 1" status 1
+check "rejected line not in the bundle: ... and says so" says 'matches no single line'
+check "rejected line not in the bundle: ... without the line" no_leak
+
+STUB_BUNDLE=$'A=1\n' STUB_ERR='direnv: something else: fake-secret' run b
+check "unknown direnv message: exits 1" status 1
+check "unknown direnv message: ... and says it is not shown" says 'not one this script reads'
+check "unknown direnv message: ... without it" no_leak
+check "unknown direnv message: ... and stops there" one_line
+
+# direnv 2.37.1 accepts empty input (exit 0), so a run that went on past a
+# failed decrypt would report the empty bundle as accepted.
+STUB_BUNDLE='' STUB_RC=1 STUB_ERR='' STUB_DIRENV_RC=0 run b
+check "sops fails: exits 1" status 1
+check "sops fails: ... and says so" says 'sops --decrypt failed for b'
+
+# SHELLOPTS is readonly inside bash, so env sets it for the script alone.
+rc=0
+STUB_BUNDLE=$'A=1\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') PATH=$bin:$PATH \
+    env SHELLOPTS=xtrace "$repo/.envrcs/sops-dotenv-check" b </dev/null >"$work/out" 2>"$work/err" || rc=$?
+check "exported xtrace: names line 2" says 'rejects line 2;'
+check "exported xtrace: ... with no line in the trace" no_leak
+
+run
+check "no bundle: exits 2" status 2
+
+if [ "$failures" -ne 0 ]; then
+    echo "$failures failed"
+    exit 1
+fi
+echo "all passed"

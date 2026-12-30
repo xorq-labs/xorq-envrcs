@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Names the line of a sops dotenv bundle that `direnv dotenv` rejects,
+# without printing it. use_sops (.envrc.sops) withholds direnv's error,
+# because it quotes the rejected line, a decrypted secret; this is the step
+# for finding that line. .envrcs/README.md, "sops", has why.
+#
+# Usage: .envrcs/sops-dotenv-check <bundle>
+# Exits 0 when direnv dotenv accepts the whole bundle, 1 when it does not or
+# when the bundle does not decrypt, 2 on a usage error.
+set -euo pipefail
+# An exported SHELLOPTS=xtrace would trace the decrypted bundle to stderr.
+set +x
+
+if [ $# -ne 1 ]; then
+    echo "usage: ${0##*/} <bundle>" >&2
+    exit 2
+fi
+bundle=$1
+self_dir=$(cd "$(dirname "$0")" && pwd -P)
+# Defines _sops_pick_gpg and _sops_run: the no-tty gpg rule every sops call
+# here shares.
+# shellcheck source=sops-exec
+. "$self_dir/sops-exec"
+_sops_pick_gpg "$self_dir"
+
+decrypted=$(_sops_run --decrypt --input-type dotenv --output-type dotenv "$bundle") || {
+    echo "${0##*/}: sops --decrypt failed for $bundle" >&2
+    exit 1
+}
+
+# direnv's message goes into $err and is never printed. 2>&1 before
+# >/dev/null: stderr to the capture, stdout (the parsed exports) discarded.
+if err=$(printf '%s\n' "$decrypted" | direnv dotenv bash /dev/stdin 2>&1 >/dev/null); then
+    echo "$bundle: direnv dotenv accepts every line"
+    exit 0
+fi
+
+# direnv 2.37.1 prints `direnv: error invalid line: <line>` for the first
+# line it rejects, in red, and stops there. Anything else is not read.
+err=${err//$'\e'\[31m/}
+err=${err//$'\e'\[0m/}
+prefix='direnv: error invalid line: '
+case $err in
+"$prefix"*) rejected=${err#"$prefix"} ;;
+*)
+    echo "$bundle: direnv dotenv failed, and its message is not one this script reads; not shown, since it may quote a decrypted line" >&2
+    exit 1 ;;
+esac
+
+# Line numbers of the decrypted bundle, which match what `sops --input-type
+# dotenv --output-type dotenv <bundle>` opens for editing (sops 3.13.3);
+# without the types, sops reads the .sops-encrypted extension as JSON.
+# direnv drops a line's trailing CR, so the comparison does too.
+lines=() n=0
+while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    if [ "${line%$'\r'}" = "$rejected" ]; then lines+=("$n"); fi
+done <<<"$decrypted"
+
+case ${#lines[@]} in
+0)
+    echo "$bundle: direnv dotenv rejects a line that matches no single line of the decrypted bundle; not shown" >&2
+    exit 1 ;;
+1) where="line ${lines[0]}" ;;
+*) where="one of the identical lines $(IFS=,; echo "${lines[*]}")" ;;
+esac
+echo "$bundle: direnv dotenv rejects $where; it stops at the first bad line, so run this again after fixing it (\`sops --input-type dotenv --output-type dotenv $bundle\` opens it for editing)" >&2
+exit 1

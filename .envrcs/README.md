@@ -11,6 +11,7 @@ direnv configuration split into composable fragments, sourced from the root `.en
 | `.envrc.sops` | Defines `use_sops` and `use_sops_if_exists` for decrypting secrets into the environment, and `sops_wrap` for handing them to one command per call |
 | `sops-exec` | The wrapper `sops_wrap` links each wrapped tool to; also holds the no-tty gpg rule every sops call here uses |
 | `sops-gpg-no-pinentry` | The gpg a sops call runs with no tty: yours, with `--pinentry-mode error` |
+| `sops-dotenv-check` | Run by hand: names the line of a bundle `direnv dotenv` rejects without printing it; see [sops](#sops) |
 | `.envrc.nix-config` | Bootstraps nix-direnv; where to `watch_file` imported nix modules |
 | `.envrc.secrets.template` | Decrypts `.env.secrets.demo.sops-encrypted`; shows how to add further bundles |
 | `.envrc.user.template` | Default user env: loads `.env.local`; both toolchain fragments commented, pick one; kenn layer commented, optional |
@@ -26,8 +27,8 @@ direnv configuration split into composable fragments, sourced from the root `.en
 The root also tracks `.gitignore.template`, which generates the repo's
 `.gitignore` (see below), `tests/test-fragments.sh`, which tests
 `.envrc.gitignore`, `.envrc.from-template` and the `direnv dotenv` step of
-`use_sops`, and `tests/test-sops-exec.sh`,
-which tests `sops-exec`.
+`use_sops`, `tests/test-sops-exec.sh`, which tests `sops-exec`, and
+`tests/test-sops-dotenv-check.sh`, which tests `sops-dotenv-check`.
 
 ## Untracked (local / secret)
 
@@ -231,8 +232,15 @@ The `direnv dotenv` parse is captured and checked for the same reason. The
 two parsers do not agree: sops will happily encrypt `NOTE=he said "hi"`, and
 `direnv dotenv` rejects the decrypted result as an invalid line. Piped
 straight into `eval`, that is an empty environment reported as success.
-The error names the bundle but not the line, because direnv's own message
-quotes the line it rejects, secret included.
+The error names the bundle but not the line, and does not say why direnv
+failed: all of direnv's stderr is dropped, because its parse error quotes
+the line it rejects, secret included, and that also hides a failure that is
+not a parse error (direnv not on `PATH`). To find the line, run
+`.envrcs/sops-dotenv-check <bundle>`: it decrypts the bundle, runs the same
+parse, and prints the number of the first line direnv rejects, never the
+line. The number matches what
+`sops --input-type dotenv --output-type dotenv <bundle>` opens for editing.
+Piping `sops -d <bundle>` into `direnv dotenv` yourself prints the line.
 
 Only `dotenv` bundles are supported. The `output_type` parameter exists to
 reject anything else: any other type would have to be `eval`d as shell, and a
@@ -804,7 +812,7 @@ complains. `uv` or `nix` only if you enable that toolchain fragment.
 — those two exist so *this* repo demonstrates itself. Leaving them out is
 safe: the demo line in `.envrc.secrets.template` watches a bundle that isn't
 there and no-ops. The templates are optional too: leave out
-`.envrc.secrets.template` (with `.envrc.sops`, `sops-exec`, `sops-gpg-no-pinentry` and the demo files) if you have
+`.envrc.secrets.template` (with `.envrc.sops`, `sops-exec`, `sops-gpg-no-pinentry`, `sops-dotenv-check` and the demo files) if you have
 no sops secrets, or `.gitignore.template` if you already keep a
 `.gitignore` of your own — see
 [The generated .gitignore](#the-generated-gitignore).

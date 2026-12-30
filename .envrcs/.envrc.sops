@@ -173,7 +173,7 @@ use_sops() {
     # hides a non-parse failure (direnv not on PATH), so the message below
     # does not claim which it was.
     _sops_parsed=$(printf '%s\n' "$_sops_decrypted" | direnv dotenv bash /dev/stdin 2>/dev/null) || {
-        log_error "direnv dotenv failed on $_sops_path (its stderr is not shown: a parse error there quotes the decrypted line)"
+        log_error "direnv dotenv failed on $_sops_path (its stderr is not shown: a parse error there quotes the decrypted line; $_sops_envrcs/sops-dotenv-check $_sops_path names the line without printing it)"
         return 1
     }
 
