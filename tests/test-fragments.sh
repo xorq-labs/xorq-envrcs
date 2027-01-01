@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Tests .envrcs/.envrc.gitignore and .envrcs/.envrc.from-template in scratch
-# git repos.
+# Tests .envrcs/.envrc.gitignore and .envrcs/.envrc.from-template, and the
+# direnv dotenv step of .envrcs/.envrc.sops's use_sops, in scratch git repos.
 #
 # Each case loads a fragment through a source_env that pushd's into .envrcs/
 # as direnv's does, so a path missing its $direnv_root prefix fails here as
@@ -385,6 +385,53 @@ check "from-template: git failing creates neither file" \
     test ! -e "$r/.envrcs/.envrc.secrets" -a ! -e "$r/.envrcs/.envrc.user"
 check "from-template: ... and says git could not tell, not 'not ignored'" \
     grep -q 'git could not say' "$r.err"
+
+# --- .envrc.sops ---
+
+# sops and direnv are stand-ins: sops prints a "decrypted" bundle, and direnv
+# rejects it in direnv 2.37.1's words, which quote the line.
+# A space in the path: the pointer %q-quotes both paths.
+r="$work/p 1"
+scratch_repo "$r"
+# sops-* is read from the working tree, so an untracked .envrcs/sops-*
+# directory would fail this cp under set -e. Nothing in the repo makes one
+# (sops_wrap writes under the layout dir); accepted, not guarded.
+cp "$repo"/.envrcs/{.envrc.sops,sops-*} "$r/.envrcs/"
+mkdir "$r/bin"
+printf '%s\n' '#!/bin/sh' 'echo "BAD LINE fake-secret"' >"$r/bin/sops"
+printf '%s\n' '#!/bin/sh' 'echo "direnv: error invalid line: $(cat)" >&2' 'exit 1' >"$r/bin/direnv"
+chmod +x "$r/bin/sops" "$r/bin/direnv"
+: >"$r/bundle"
+echo '. ./.envrc.sops; use_sops "$direnv_root/bundle"; echo "use_sops rc=$?" >&2' >"$r/.envrcs/.envrc.probe"
+PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
+check "sops: a bundle direnv rejects is reported" grep -q '^log_error: direnv dotenv failed' "$r.err"
+check "sops: ... and says direnv's stderr is withheld" grep -q 'its stderr is not shown' "$r.err"
+check "sops: ... and names the script that finds the line" grep -qF "$(printf '%q %q' "$r/.envrcs/sops-dotenv-check" "$r/bundle"), with the same sops key," "$r.err"
+check "sops: ... and use_sops returns 1" grep -qx 'use_sops rc=1' "$r.err"
+check "sops: ... without the decrypted line" eval "! grep -q fake-secret '$r.err'"
+# A bundle path relative to .envrcs/, as .envrc.secrets.template gives it:
+# the pointer names it absolutely, so it runs from wherever it is pasted.
+echo '. ./.envrc.sops; use_sops ../bundle' >"$r/.envrcs/.envrc.probe"
+PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
+check "sops: a relative bundle's pointer is absolute" grep -qF "sops-dotenv-check $(printf '%q' "$r/.envrcs/../bundle"), with" "$r.err"
+# Called from the root with a path relative to it: $PWD there is the root.
+echo '. ./.envrc.sops; cd "$direnv_root"; use_sops bundle' >"$r/.envrcs/.envrc.probe"
+PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
+check "sops: ... and from the root, relative to it" grep -qF "sops-dotenv-check $(printf '%q' "$r/bundle"), with" "$r.err"
+
+# The clean-input twin: a stand-in direnv that accepts the bundle and prints
+# what direnv 2.37.1's `dotenv bash` prints for GOOD=ok.
+r=$work/p2
+scratch_repo "$r"
+cp "$repo"/.envrcs/{.envrc.sops,sops-*} "$r/.envrcs/"
+mkdir "$r/bin"
+printf '%s\n' '#!/bin/sh' 'echo "GOOD=ok"' >"$r/bin/sops"
+printf '%s\n' '#!/bin/sh' 'cat >/dev/null' "printf '%s\\n' \"export GOOD=\$'ok';\"" >"$r/bin/direnv"
+chmod +x "$r/bin/sops" "$r/bin/direnv"
+: >"$r/bundle"
+echo '. ./.envrc.sops; use_sops "$direnv_root/bundle"; echo "use_sops rc=$? GOOD=${GOOD-unset}" >&2' >"$r/.envrcs/.envrc.probe"
+PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
+check "sops: a bundle direnv accepts loads" grep -qx 'use_sops rc=0 GOOD=ok' "$r.err"
 
 # --- both, under strict_env ---
 
