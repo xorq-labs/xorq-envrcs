@@ -13,8 +13,10 @@ set -euo pipefail
 # An exported SHELLOPTS (or a BASH_ENV) with xtrace would trace the
 # decrypted bundle to stderr; with allexport, export it to direnv.
 set +x +a
-# A name the caller exported keeps its export attribute when assigned here,
-# which would hand the decrypted text to direnv's environment.
+# A name the caller exported keeps its export attribute when assigned here.
+# For decrypted that would hand the bundle to direnv's environment; err,
+# rejected and line are assigned after direnv has run, and are unset only so
+# that no later edit inherits the same trap.
 unset decrypted err rejected line
 
 if [ $# -ne 1 ]; then
