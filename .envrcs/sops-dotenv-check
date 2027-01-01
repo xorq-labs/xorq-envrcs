@@ -8,7 +8,8 @@
 # Exits 0 when direnv dotenv accepts the whole bundle, 1 when it does not or
 # when the bundle does not decrypt, 2 on a usage error. Run it by its path
 # (or as `bash <path>`): it finds sops-exec beside $0, so a symlink to it
-# from another directory fails.
+# from another directory fails. A caller that exports SHELLOPTS with noexec
+# or onecmd gets exit 0 and no output, since nothing here runs; accepted.
 set -euo pipefail
 # An exported SHELLOPTS (or a BASH_ENV) with xtrace would trace the
 # decrypted bundle to stderr; with allexport, export it to direnv.
