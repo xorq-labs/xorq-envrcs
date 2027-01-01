@@ -414,6 +414,10 @@ check "sops: ... without the decrypted line" eval "! grep -q fake-secret '$r.err
 echo '. ./.envrc.sops; use_sops ../bundle' >"$r/.envrcs/.envrc.probe"
 PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
 check "sops: a relative bundle's pointer is absolute" grep -qF "sops-dotenv-check $(printf '%q' "$r/.envrcs/../bundle"), with" "$r.err"
+# Called from the root with a path relative to it: $PWD there is the root.
+echo '. ./.envrc.sops; cd "$direnv_root"; use_sops bundle' >"$r/.envrcs/.envrc.probe"
+PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
+check "sops: ... and from the root, relative to it" grep -qF "sops-dotenv-check $(printf '%q' "$r/bundle"), with" "$r.err"
 
 # The clean-input twin: a stand-in direnv that accepts the bundle and prints
 # what direnv 2.37.1's `dotenv bash` prints for GOOD=ok.

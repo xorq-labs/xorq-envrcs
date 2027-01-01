@@ -75,7 +75,9 @@ while IFS= read -r line || [ -n "$line" ]; do
 # A process substitution, not a here-string: bash 5.2 writes a here-string
 # past the pipe size to a temp file (seen under strace; before bash 5.1, by
 # its changelog, any size), which would put the decrypted bundle on disk.
-done < <(printf '%s\n' "$decrypted")
+# Its stderr is dropped: after the break above, a caller that ignores SIGPIPE
+# would otherwise see printf's "Broken pipe" errors.
+done < <(printf '%s\n' "$decrypted" 2>/dev/null)
 
 if [ -z "$first" ]; then
     echo "$bundle: direnv dotenv rejects a line that matches no single line of the decrypted bundle; not shown" >&2

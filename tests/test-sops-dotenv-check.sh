@@ -76,7 +76,8 @@ check "direnv missing: ... without the bundle" no_leak
 # here-string past the pipe size to a temp file (seen under strace; before
 # bash 5.1, by its changelog, any size), falling back to /tmp when $TMPDIR
 # is unusable, so the decrypted bundle would reach disk with every case
-# above still passing.
+# above still passing. It catches a here-string or here-doc only: a loop fed
+# from a temp file (mktemp) would pass it, an accepted limit.
 check "script: no here-string or here-doc" eval "! grep -q '<<' '$repo/.envrcs/sops-dotenv-check'"
 
 STUB_BUNDLE=$'A=1\nBAD fake-secret\nC=3\n' STUB_ERR=$(said 'BAD fake-secret') run b
@@ -135,6 +136,19 @@ rc=0
 STUB_BUNDLE=$'A=1\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') PATH=$bin:$PATH \
     env SHELLOPTS=allexport "$repo/.envrcs/sops-dotenv-check" b </dev/null >"$work/out" 2>"$work/err" || rc=$?
 check "exported allexport: direnv does not get the bundle" grep -qx unset "$work/direnv.decrypted"
+
+# A caller ignoring SIGPIPE, a bundle past the pipe size (~100 KB: under
+# Linux's per-string environment limit, 128 KiB on 4 KiB pages) and a match
+# near the top: the loop's break must not add printf's write errors.
+big=$(for i in $(seq 1500); do printf 'K%s=%060d\n' "$i" 0; done)
+rc=0
+(
+    trap '' PIPE
+    STUB_BUNDLE=$'A=1\nBAD fake-secret\n'"$big" STUB_ERR=$(said 'BAD fake-secret') PATH=$bin:$PATH \
+        "$repo/.envrcs/sops-dotenv-check" b </dev/null >"$work/out" 2>"$work/err"
+) || rc=$?
+check "SIGPIPE ignored, early match: exits 1" status 1
+check "SIGPIPE ignored, early match: ... and prints one line" one_line
 
 # The edit command is printed so it survives a path with a space.
 STUB_BUNDLE=$'A=1\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') run 'b c'
