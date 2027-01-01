@@ -10,8 +10,9 @@
 # (or as `bash <path>`): it finds sops-exec beside $0, so a symlink to it
 # from another directory fails.
 set -euo pipefail
-# An exported SHELLOPTS=xtrace would trace the decrypted bundle to stderr.
-set +x
+# An exported SHELLOPTS (or a BASH_ENV) with xtrace would trace the
+# decrypted bundle to stderr; with allexport, export it to direnv.
+set +x +a
 # A name the caller exported keeps its export attribute when assigned here,
 # which would hand the decrypted text to direnv's environment.
 unset decrypted err rejected line
@@ -80,5 +81,5 @@ if [ -z "$first" ]; then
     echo "$bundle: direnv dotenv rejects a line that matches no single line of the decrypted bundle; not shown" >&2
     exit 1
 fi
-echo "$bundle: direnv dotenv rejects line $first; it stops at the first bad line, so run this again after fixing it (\`sops --input-type dotenv --output-type dotenv $bundle\` opens it for editing)" >&2
+echo "$bundle: direnv dotenv rejects line $first; it stops at the first bad line, so run this again after fixing it (\`sops --input-type dotenv --output-type dotenv $(printf '%q' "$bundle")\`, with the same sops key, opens it for editing)" >&2
 exit 1

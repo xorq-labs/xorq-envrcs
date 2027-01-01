@@ -69,6 +69,8 @@ STUB_BUNDLE=$'A=1\nBAD fake-secret\n' PATH=$nodirenv \
     "$repo/.envrcs/sops-dotenv-check" b </dev/null >"$work/out" 2>"$work/err" || rc=$?
 check "direnv missing: exits 1" status 1
 check "direnv missing: ... and says so" says 'direnv is not on PATH'
+check "direnv missing: ... and stops there" one_line
+check "direnv missing: ... without the bundle" no_leak
 
 # A shape check, since no portable run shows it: bash 5.2 writes a
 # here-string past the pipe size to a temp file (seen under strace; before
@@ -127,6 +129,16 @@ STUB_BUNDLE=$'A=1\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') PATH=$b
     env SHELLOPTS=xtrace "$repo/.envrcs/sops-dotenv-check" b </dev/null >"$work/out" 2>"$work/err" || rc=$?
 check "exported xtrace: names line 2" says 'rejects line 2;'
 check "exported xtrace: ... with no line in the trace" no_leak
+
+# With allexport, assigning the decrypted bundle would export it to direnv.
+rc=0
+STUB_BUNDLE=$'A=1\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') PATH=$bin:$PATH \
+    env SHELLOPTS=allexport "$repo/.envrcs/sops-dotenv-check" b </dev/null >"$work/out" 2>"$work/err" || rc=$?
+check "exported allexport: direnv does not get the bundle" grep -qx unset "$work/direnv.decrypted"
+
+# The edit command is printed so it survives a path with a space.
+STUB_BUNDLE=$'A=1\nBAD fake-secret\n' STUB_ERR=$(said 'BAD fake-secret') run 'b c'
+check "bundle path with a space: the edit command quotes it" says 'dotenv b\ c`, with the same sops key,'
 
 run
 check "no bundle: exits 2" status 2
