@@ -83,7 +83,7 @@
       },
       "x86_64-linux": {
         "asset": "kata_0.24.0_linux_amd64.tar.gz",
-        "hash": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+        "hash": "sha256-yviBU9iAmAOzLz8CfkVdmeFfDQJ3wbbLmqkz0udi9CM="
       }
     }
   },
