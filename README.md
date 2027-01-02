@@ -42,9 +42,26 @@ helpers, path conventions, and the concatenated-bundle design.
 
 PRs are squash-merged, the only method the repo allows. The squash title
 defaults to the PR title and the message to the PR body, so the body is what
-lands on main; the branch's commit messages do not. No CI runs: before merging,
-run `bash tests/test-fragments.sh`, `bash tests/test-sops-exec.sh` and
-`bash tests/test-sops-dotenv-check.sh` on the head with main merged in. A
-pass says nothing about `.envrc` or the other fragments, `.envrc.kata`
-included, nor about `.envrc.sops` beyond the `direnv dotenv` step of
-`use_sops`.
+lands on main; the branch's commit messages do not. CI runs only the kenn
+workflow ([CI](#ci)): before merging, run `bash tests/test-fragments.sh`,
+`bash tests/test-sops-exec.sh` and `bash tests/test-sops-dotenv-check.sh` on
+the head with main merged in. A pass says nothing about `.envrc` or the other
+fragments, `.envrc.kata` included, nor about `.envrc.sops` beyond the
+`direnv dotenv` step of `use_sops`.
+
+## CI
+
+[`.github/workflows/kenn.yml`](.github/workflows/kenn.yml) is the only
+workflow. It runs `bin/bump-kenn --verify`, which re-derives every committed
+release pin in `nix/kenn` from upstream's published checksum manifests, and
+`tests/test-bump-kenn.sh`, on pull requests and on pushes to main that change
+a path it lists. It also runs `tests/test-kenn-ci-trigger-paths.sh`, which
+derives what those commands read and fails on any of it the paths miss; its
+header says which spellings it can see.
+
+Unguarded, by decision: there is no scheduled run. Upstream kenn-io has
+replaced assets on releases it had already published, and nothing here
+notices until the next pull request that touches the kenn paths, where it
+shows up as a red `--verify` that the pull request did not cause. Also not
+run: `bin/bump-kenn --source --verify`, which rebuilds the source-build pins
+and needs nix.

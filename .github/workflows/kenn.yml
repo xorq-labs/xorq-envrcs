@@ -1,0 +1,85 @@
+name: kenn
+
+# Gates the kenn-io toolkit pins in nix/kenn: `bin/bump-kenn --verify`
+# re-derives every committed release pin from upstream's published checksum
+# manifests, and tests/test-bump-kenn.sh is the hermetic suite (it stubs the
+# network, so it cannot see upstream change; only --verify can).
+#
+# Runs on pull requests and pushes to main that touch an input, and on nothing
+# else: no schedule. What that leaves unguarded is in README.md, "CI".
+#
+# The paths lists are every input the two commands read, plus this file, and
+# push must equal pull_request. tests/test-kenn-ci-trigger-paths.sh derives
+# the inputs from the run steps below and from the scripts they call, so a run
+# step added here without its path fails that suite.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - nix/kenn/**
+      - bin/bump-kenn
+      - tests/test-bump-kenn.sh
+      - tests/test-kenn-ci-trigger-paths.sh
+      # Read by tests/test-bump-kenn.sh when it sources the fragment.
+      - .envrcs/.envrc.user.kenn
+      - .envrcs/.envrc.user.template
+      - .github/workflows/kenn.yml
+  pull_request:
+    paths:
+      - nix/kenn/**
+      - bin/bump-kenn
+      - tests/test-bump-kenn.sh
+      - tests/test-kenn-ci-trigger-paths.sh
+      # Read by tests/test-bump-kenn.sh when it sources the fragment.
+      - .envrcs/.envrc.user.kenn
+      - .envrcs/.envrc.user.template
+      - .github/workflows/kenn.yml
+
+permissions:
+  contents: read
+
+jobs:
+  kenn:
+    name: kenn verify and tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # Needs only bash, so it runs whether or not nix/kenn exists yet.
+      - name: Trigger paths cover the inputs
+        run: bash tests/test-kenn-ci-trigger-paths.sh
+
+      # This file is its own trigger path, so the PR adding it runs before
+      # nix/kenn is in the tree. All three inputs absent: say so and verify
+      # nothing. Some present and some absent: fail.
+      - name: kenn inputs present
+        id: inputs
+        run: |
+          missing=()
+          for f in nix/kenn/update.py bin/bump-kenn tests/test-bump-kenn.sh; do
+            [ -e "$f" ] || missing+=("$f")
+          done
+          if [ "${#missing[@]}" -eq 0 ]; then
+            echo "present=true" >>"$GITHUB_OUTPUT"
+          elif [ "${#missing[@]}" -eq 3 ]; then
+            echo "::notice::the kenn inputs are not in this tree: nothing was verified"
+            echo "The kenn inputs are not in this tree: --verify and the kenn tests did not run." >>"$GITHUB_STEP_SUMMARY"
+            echo "present=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "::error::kenn inputs missing: ${missing[*]}"
+            exit 1
+          fi
+
+      # The runner image's python3 is all update.py needs: it imports only the
+      # standard library. The token lifts the API's unauthenticated rate limit;
+      # update.py sends it to api.github.com only.
+      - name: bump-kenn --verify
+        if: steps.inputs.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bin/bump-kenn --verify
+
+      - name: kenn tests
+        if: steps.inputs.outputs.present == 'true'
+        run: bash tests/test-bump-kenn.sh
