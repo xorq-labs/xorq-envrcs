@@ -69,9 +69,8 @@ release pin in `nix/kenn` from upstream's published checksum manifests, and
 `tests/test-bump-kenn.sh`, on pull requests and on pushes to main that change
 a path it lists. It also runs `tests/test-kenn-ci-trigger-paths.sh`, which
 derives what those commands read and fails on any of it the paths miss; its
-header says which spellings it can see. While `nix/kenn`, `bin/bump-kenn` and
-`tests/test-bump-kenn.sh` are all absent from the tree, the workflow runs only
-that suite and reports that nothing was verified.
+header says which spellings it can see. If any of `nix/kenn/update.py`,
+`bin/bump-kenn` and `tests/test-bump-kenn.sh` is missing, the workflow fails.
 `--verify` checks the release pins in `nix/kenn/sources.json` and does not
 read the source-build pins (`source-builds.json`, `source-build.nix`, `bun/`).
 
