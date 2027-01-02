@@ -8,11 +8,11 @@ name: kenn
 # Runs on pull requests and pushes to main that touch an input, and on nothing
 # else: no schedule. What that leaves unguarded is in README.md, "CI".
 #
-# The paths lists are every input the two commands read, plus this file, and
-# push must equal pull_request. tests/test-kenn-ci-trigger-paths.sh derives
-# the inputs from the run steps below and from the scripts they call, so a run
-# step naming a repo path (a word holding a `/`) that the lists miss fails that
-# suite. What it cannot see is in its header.
+# The paths lists are the inputs tests/test-kenn-ci-trigger-paths.sh derives
+# from the run steps below, this file, and that suite itself, and push must
+# equal pull_request. The suite derives the inputs from the run steps and from
+# the scripts they call, so a run step naming a repo path (a word holding a
+# `/`) that the lists miss fails it. What it cannot see is in its header.
 
 on:
   push:

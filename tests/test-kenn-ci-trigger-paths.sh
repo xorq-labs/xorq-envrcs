@@ -15,12 +15,17 @@
 # Limits: (2) sees only those two spellings, so a path built another way (a
 # loop over names, `cd` then a relative path) is not expected, and it does not
 # recurse into the files it finds. (1) sees a path only as a word holding a
-# `/`, split at whitespace and at ( ) < > | & ; and the backtick, with one
-# leading `./` removed; `cd scripts && bash x.sh` names no such word. A path
-# it misses is unchecked and the suite still passes: it fails open there.
-# Nor does it read a `branches:` or `paths-ignore:` filter on either event, or
-# a step's `working-directory:`, under which a slash-free path in `run:` names
-# a repo file (1) never sees: each of those edits passes.
+# `/`, split at whitespace, at ( ) < > | & ; = : , and the backtick, with one
+# leading `./` or `$GITHUB_WORKSPACE/` (quoted or braced) removed;
+# `cd scripts && bash x.sh` names no such word, and neither does a path under
+# any other variable (`"$DIR"/x.sh`). A path it misses is unchecked and the
+# suite still passes: it fails open there. Nor does it see a `uses: ./<dir>`
+# local action, whose files are inputs it never derives. It reads no
+# `paths-ignore:` filter on either event, and no step's `working-directory:`,
+# under which a slash-free path in `run:` names a repo file (1) never sees:
+# each of those edits passes. It does not parse a `branches:` filter, but the
+# exclusion check below sees a negated block item under `branches:` as it sees
+# one under `paths:`, and fails on it.
 #
 # Spellings: the paths lists are read by line shape, not parsed. An entry may
 # be bare, 'single-quoted' or "double-quoted". A `./` prefix, a trailing
@@ -29,22 +34,32 @@
 # covered: the suite goes red and blames the paths. The exclusion check does
 # not depend on that reading: it takes every `- ` item line in the file. A
 # flow list hides its items from it, and fails "both paths lists were found"
-# instead. On the run-step side, (1) takes a word that is not a file but
-# looks like a relative path (`application/json`, `repos/owner/x`) for a repo
-# path, and fails "<word> is a trigger path".
+# instead. A glob other than `dir/**` (`tests/*.sh`) is read as a literal
+# path, so a file it covers shows as not covered. The exclusion check sees a
+# `!` written bare, quoted, or as the double-quoted escape `\x21`; another
+# escape of it (`\u0021`) is not seen. On the run-step side, (1) takes a word
+# that is not a file but looks like a relative path (`application/json`,
+# `repos/owner/x`, or `out/x.txt` in `echo hi >out/x.txt`) for a repo path, and
+# fails "<word> is a trigger path".
 #
 # Mutation pair (ADR-0005 §2 in xorq-labs/devcontainer; runs of 2027-01-02):
 #   FORM-ONLY: swap `nix/kenn/**` and `bin/bump-kenn` in BOTH lists, add a
 #   comment line between them, and fold the guard's `run:` into `run: >-` on
-#   the next line: green, 16 passed, unchanged.
+#   the next line: green, 23 passed, unchanged.
 #   SEMANTIC, in a form this suite does not write: comment out
-#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 15 passed,
+#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 22 passed,
 #   1 failed, on "bin/bump-kenn is a trigger path".
 #   The exclusion refusal: `- "!nix/kenn/sources.json"` after `- bin/bump-kenn`
-#   in both lists is red on "no paths entry is an exclusion". With the readers
-#   as they were before the fixture cases (single quotes only, exclusions read
-#   from the parsed lists) that check stayed green on the same edit, and the
-#   three fixture cases failed.
+#   in both lists is red on "no list item in the workflow is a `!` exclusion".
+#   With the readers as they were before the fixture cases (single quotes
+#   only, exclusions read from the parsed lists) that check stayed green on
+#   the same edit, and the three fixture cases failed.
+#   Those runs are the only pin on the decision arms (covered, push equal to
+#   pull_request, the exclusion refusal, this suite being a run step, the final
+#   exit): CI runs fixture cases for the two readers and the word split only,
+#   so an arm's deletion stays green in CI against the real workflow. Accepted
+#   as decision kenn-guard-arms-manual-pairs (xorq-envrcs#t1zg); rerun the pair
+#   after editing an arm.
 #
 # Needs bash, awk, grep, sed and GNU realpath. Usage: tests/test-kenn-ci-trigger-paths.sh
 set -euo pipefail
@@ -76,11 +91,12 @@ event_paths() { # <event> [file]
 }
 
 # Every YAML list item in the file whose value starts with `!`, bare or
-# quoted. It reads every line rather than event_paths' output, so an entry
-# that parser stops short of (after a blank line, a comment at another
-# indent) is still seen.
+# quoted, or with the escape `\x21` that a double-quoted scalar decodes to
+# `!`. It reads every line rather than event_paths' output, so an entry that
+# parser stops short of (after a blank line, a comment at another indent) is
+# still seen.
 exclusions_in() { # <file>
-    grep -E '^[[:space:]]*-[[:space:]]+["'"'"']?!' "$1" | sed -E 's/^[[:space:]]*-[[:space:]]+//' || true
+    grep -E '^[[:space:]]*-[[:space:]]+["'"'"']?(!|\\x21)' "$1" | sed -E 's/^[[:space:]]*-[[:space:]]+//' || true
 }
 
 # The two readers above, against a fixture: a parse that drops or keeps a
@@ -98,6 +114,7 @@ on:
   pull_request:
     paths:
       - "!nix/kenn/b.json"
+      - "\x21nix/kenn/c.json"
 EOF
 if [ "$(event_paths push "$fixture" | head -n 2 | tr '\n' ' ')" = "nix/kenn/** bin/bump-kenn " ]; then
     pass "the paths reader removes single and double quotes"
@@ -113,6 +130,11 @@ if exclusions_in "$fixture" | grep -qF 'nix/kenn/a.json'; then
     pass "an exclusion after a blank line is found"
 else
     fail "an exclusion after a blank line is found" "got: $(exclusions_in "$fixture" | tr '\n' ' ')"
+fi
+if exclusions_in "$fixture" | grep -qF 'nix/kenn/c.json'; then
+    pass "an exclusion escaped as \\x21 is found"
+else
+    fail "an exclusion escaped as \\x21 is found" "got: $(exclusions_in "$fixture" | tr '\n' ' ')"
 fi
 
 # Every line of every `run:` step: the value of `run: <cmd>`, or the lines
@@ -130,12 +152,16 @@ run_lines() {
     ' "${1:-$workflow}"
 }
 
-# (1)'s words: run-step text split at whitespace and at the shell's
-# metacharacters ( ) < > | & ; and the backtick, so `$(bash x/y.sh)` and
-# `cmd x/y.py>out` yield the path; quotes and one leading `./` removed; kept
-# when the rest is a repo-relative path holding a `/`.
+# (1)'s words: run-step text split at whitespace, at the shell's
+# metacharacters ( ) < > | & ; and the backtick, and at = : , so that
+# `$(bash x/y.sh)`, `cmd x/y.py>out`, `--config=x/y.toml`, `x/y.py:main` and
+# `x/a.sh,x/b.sh` yield the path; a leading "$GITHUB_WORKSPACE"/ (the repo
+# root), then quotes and one leading `./`, removed; kept when the rest is a
+# repo-relative path holding a `/`.
 run_words() { # [file]
-    run_lines "$@" | tr -s ' \t()<>|&;`' '\n' | sed -e 's/^["'"'"']//' -e 's/["'"'"';]*$//' -e 's|^\./||' \
+    run_lines "$@" | tr -s ' \t()<>|&;`=:,' '\n' \
+        | sed -E -e 's|^"?\$\{?GITHUB_WORKSPACE\}?"?/||' \
+        | sed -e 's/^["'"'"']//' -e 's/["'"'"';]*$//' -e 's|^\./||' \
         | grep -E '^[A-Za-z0-9_.][A-Za-z0-9_.-]*(/[A-Za-z0-9_.-]+)+$' | sort -u || true
 }
 
@@ -150,8 +176,15 @@ jobs:
       - run: out=$(bash scripts/a.sh)
       - run: python3 scripts/b.py>out.txt
       - run: bash ./scripts/c.sh
+      - run: check --config=scripts/d.toml
+      - run: CHECK=scripts/e.sh make
+      - run: python3 -m x scripts/f.py:main
+      - run: lint scripts/g.sh,scripts/h.sh
+      - run: bash "$GITHUB_WORKSPACE"/scripts/i.sh
 EOF
-for c in "scripts/a.sh inside \$(...)" "scripts/b.py before a redirect" "scripts/c.sh after a ./ prefix"; do
+for c in "scripts/a.sh inside \$(...)" "scripts/b.py before a redirect" "scripts/c.sh after a ./ prefix" \
+    "scripts/d.toml after =" "scripts/e.sh in an assignment" "scripts/f.py before :" \
+    "scripts/g.sh before ," "scripts/h.sh after ," "scripts/i.sh under \$GITHUB_WORKSPACE"; do
     if run_words "$run_fixture" | grep -qxF "${c%% *}"; then
         pass "a run-step path is found: $c"
     else
@@ -198,9 +231,9 @@ fi
 # directory reported covered while a change to that file runs nothing.
 excl=$(exclusions_in "$workflow")
 if [ -z "$excl" ]; then
-    pass "no paths entry is an exclusion"
+    pass "no list item in the workflow is a \`!\` exclusion (paths: or branches:)"
 else
-    fail "no paths entry is an exclusion" "found: $(echo "$excl" | sort -u | tr '\n' ' ')" \
+    fail "no list item in the workflow is a \`!\` exclusion (paths: or branches:)" "found: $(echo "$excl" | sort -u | tr '\n' ' ')" \
         "this suite cannot tell which inputs an exclusion drops; list the kept paths instead"
 fi
 
