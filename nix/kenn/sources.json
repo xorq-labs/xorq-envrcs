@@ -1,0 +1,156 @@
+{
+  "agentsview": {
+    "version": "0.42.0",
+    "binary": "agentsview",
+    "platforms": {
+      "aarch64-darwin": {
+        "asset": "agentsview_0.42.0_darwin_arm64.tar.gz",
+        "hash": "sha256-V/Q3oIny+dQcczXXziqW8rqVoR1FF2eMamhmplOQo/M="
+      },
+      "aarch64-linux": {
+        "asset": "agentsview_0.42.0_linux_arm64.tar.gz",
+        "hash": "sha256-wUjvjIvJcV4sNRwb9yYTVHm153hpP4at5pIA4evMCco="
+      },
+      "x86_64-darwin": {
+        "asset": "agentsview_0.42.0_darwin_amd64.tar.gz",
+        "hash": "sha256-rfPOgqENoonHXqoH6Ch/j0DY0+JcvPy7O0iUAbCAeVc="
+      },
+      "x86_64-linux": {
+        "asset": "agentsview_0.42.0_linux_amd64.tar.gz",
+        "hash": "sha256-8riieLYHdu6O23Rctbs9orXeVycbSaadlK9Por2xdBQ="
+      }
+    }
+  },
+  "docbank": {
+    "version": "0.14.0",
+    "binary": "docbank",
+    "platforms": {
+      "aarch64-darwin": {
+        "asset": "docbank_0.14.0_darwin_arm64.tar.gz",
+        "hash": "sha256-b2qpRxNmCW4yVugNzSZ6LXZb7tuTLSSrhgGpbfJwqRc="
+      },
+      "aarch64-linux": {
+        "asset": "docbank_0.14.0_linux_arm64.tar.gz",
+        "hash": "sha256-zEMNpOGzfIDv+4TJ0ZBgK0Q8vPmQaBK4ycNM4Or7Ewk="
+      },
+      "x86_64-darwin": {
+        "asset": "docbank_0.14.0_darwin_amd64.tar.gz",
+        "hash": "sha256-8AyV8IC7sKyX0yzMpkjUyHBoBjjEug2DEMJG/ZqyYKY="
+      },
+      "x86_64-linux": {
+        "asset": "docbank_0.14.0_linux_amd64.tar.gz",
+        "hash": "sha256-JjC4/FVV0TTpIEeF0NxudvHFzyIcU1jMUWbBiLm3VQo="
+      }
+    }
+  },
+  "forge": {
+    "version": "0.2.0",
+    "binary": "kenn-forge",
+    "platforms": {
+      "aarch64-darwin": {
+        "asset": "forge_0.2.0_darwin_arm64.tar.gz",
+        "hash": "sha256-6XbTtTT/yftgrxG01DDeDWvtaIz2atK/o7blu573v/M="
+      },
+      "aarch64-linux": {
+        "asset": "forge_0.2.0_linux_arm64.tar.gz",
+        "hash": "sha256-X0cyYIwh/Ygp9CvMv3fs9CdN+RM0XksKqY25fHLJD+M="
+      },
+      "x86_64-darwin": {
+        "asset": "forge_0.2.0_darwin_amd64.tar.gz",
+        "hash": "sha256-CEzbAsgrTIZbtXYb7zD3ZGFzPP+sEfg/UezL1CrtIXY="
+      },
+      "x86_64-linux": {
+        "asset": "forge_0.2.0_linux_amd64.tar.gz",
+        "hash": "sha256-BuX+VT+7Uda1zJgBzNl9MhAg9be0wEdLW3rR6fuehK8="
+      }
+    }
+  },
+  "kata": {
+    "version": "0.24.0",
+    "binary": "kata",
+    "platforms": {
+      "aarch64-darwin": {
+        "asset": "kata_0.24.0_darwin_arm64.tar.gz",
+        "hash": "sha256-tSDXl4amcu8HgYOPDNnU9V41QjA4g6dyf95I29iVui8="
+      },
+      "aarch64-linux": {
+        "asset": "kata_0.24.0_linux_arm64.tar.gz",
+        "hash": "sha256-To3hdx0tdMzuyPuxZ7q5X0FutPzIQUvBtywSm0FESjQ="
+      },
+      "x86_64-darwin": {
+        "asset": "kata_0.24.0_darwin_amd64.tar.gz",
+        "hash": "sha256-ForEELdw1dkmsOGE/CeZszTfnE249vncjMamp35FWYA="
+      },
+      "x86_64-linux": {
+        "asset": "kata_0.24.0_linux_amd64.tar.gz",
+        "hash": "sha256-yviBU9iAmAOzLz8CfkVdmeFfDQJ3wbbLmqkz0udi9CM="
+      }
+    }
+  },
+  "kwt": {
+    "version": "0.6.1",
+    "binary": "kwt",
+    "platforms": {
+      "aarch64-darwin": {
+        "asset": "kwt_0.6.1_darwin_arm64.tar.gz",
+        "hash": "sha256-r7MhJIL0/M2JZ2GCR4k2a4vzZlhSs5oDL8S9kZcger8="
+      },
+      "aarch64-linux": {
+        "asset": "kwt_0.6.1_linux_arm64.tar.gz",
+        "hash": "sha256-7KX//SraxLOQwaZt+HsfUpyUioYhWDE+0tF29ER7AGM="
+      },
+      "x86_64-darwin": {
+        "asset": "kwt_0.6.1_darwin_amd64.tar.gz",
+        "hash": "sha256-SJGi707DzSjUSiCcv+MK6US2R4bzFY5NuRJITP3PFYg="
+      },
+      "x86_64-linux": {
+        "asset": "kwt_0.6.1_linux_amd64.tar.gz",
+        "hash": "sha256-GGGJ4HxIIrEVkC0mA5fqBlJCjBebmHf116wHhPjgLGI="
+      }
+    }
+  },
+  "msgvault": {
+    "version": "0.19.3",
+    "binary": "msgvault",
+    "platforms": {
+      "aarch64-darwin": {
+        "asset": "msgvault_0.19.3_darwin_arm64.tar.gz",
+        "hash": "sha256-/WOdEr2RRl8K3IPZNGqCULli4vZRm5pDJaiWHTZBqHI="
+      },
+      "aarch64-linux": {
+        "asset": "msgvault_0.19.3_linux_arm64.tar.gz",
+        "hash": "sha256-WBKgJ4+/XiTJnvfnUKZ5BFYqMGRRrpkC8aa4Ldx0Bf0="
+      },
+      "x86_64-darwin": {
+        "asset": "msgvault_0.19.3_darwin_amd64.tar.gz",
+        "hash": "sha256-Ez3h/Nfib+i0I+yL3LErvwz/BCJk77XDaJ1Z7A7wChg="
+      },
+      "x86_64-linux": {
+        "asset": "msgvault_0.19.3_linux_amd64.tar.gz",
+        "hash": "sha256-vF6AS5b9byqpDkiJThAi/zMHCOLr7aKnT7bj45aCQuY="
+      }
+    }
+  },
+  "roborev": {
+    "version": "0.67.0",
+    "binary": "roborev",
+    "platforms": {
+      "aarch64-darwin": {
+        "asset": "roborev_0.67.0_darwin_arm64.tar.gz",
+        "hash": "sha256-KOO4Trjg1vgaMGx8H3XJU5VMGS3i2ZpHqP5Gxu6TsJA="
+      },
+      "aarch64-linux": {
+        "asset": "roborev_0.67.0_linux_arm64.tar.gz",
+        "hash": "sha256-71oT9IDs6cO/36BwJZumatg9crvUZkhPrFEsCvCkGgI="
+      },
+      "x86_64-darwin": {
+        "asset": "roborev_0.67.0_darwin_amd64.tar.gz",
+        "hash": "sha256-sQ0U8fraIxY25edmKOCioBqFqPlqfwNSCJ5p+q2TW2c="
+      },
+      "x86_64-linux": {
+        "asset": "roborev_0.67.0_linux_amd64.tar.gz",
+        "hash": "sha256-aLoixYaBO9VXl5c8sXYVf6NpNrAtstS+5Gu9SZv/u4c="
+      }
+    }
+  }
+}
