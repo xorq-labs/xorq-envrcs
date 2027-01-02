@@ -25,7 +25,9 @@
 # comment, a blank line inside a list, or a flow list (`paths: [a, b]`) is read
 # differently from how GitHub reads it, so a covered path can show as not
 # covered: the suite goes red and blames the paths. The exclusion check does
-# not depend on that reading: it takes every list item in the file.
+# not depend on that reading: it takes every `- ` item line in the file. A
+# flow list hides its items from it, and fails "both paths lists were found"
+# instead.
 #
 # Mutation pair (ADR-0005 §2 in xorq-labs/devcontainer; runs of 2027-01-02):
 #   FORM-ONLY: swap `nix/kenn/**` and `bin/bump-kenn` in BOTH lists, add a
