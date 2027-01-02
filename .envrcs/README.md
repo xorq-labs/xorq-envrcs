@@ -852,7 +852,8 @@ complains. `uv` or `nix` only if you enable that toolchain fragment.
 — those two exist so *this* repo demonstrates itself. `nix/kenn/`,
 `bin/` and `tests/` are not part of the layout either: a flake is consumed
 by reference (the `kenn` fragment builds one from a flake ref — today
-devcontainer's, at `kenn.rev`, not this repo's `nix/kenn/`), never copied,
+devcontainer's, at `kenn.rev` or a per-user `KENN_REV` override ([kenn](#kenn)),
+not this repo's `nix/kenn/`), never copied,
 and `.envrc.from-template` copies nothing into another repo — it only creates
 `.envrc.secrets` and `.envrc.user` from their templates, in the checkout that
 loads it.
