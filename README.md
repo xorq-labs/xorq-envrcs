@@ -11,9 +11,12 @@ first two and the `direnv dotenv` step of `use_sops`; `tests/test-sops-exec.sh` 
 `.envrcs/sops-dotenv-check`.
 
 It also holds the kenn-io toolkit flake, `nix/kenn/`: the seven kenn-io
-CLIs (kata among them) pinned in one place. Move its pins with
-`bin/bump-kenn`; `tests/test-bump-kenn.sh` guards it. What it enforces and
-why: [`nix/kenn/README.md`](nix/kenn/README.md#rules).
+CLIs (kata among them) and their pins. Move its pins with `bin/bump-kenn`;
+`tests/test-bump-kenn.sh` guards it. What it enforces and why:
+[`nix/kenn/README.md`](nix/kenn/README.md#rules). No fragment builds from
+this copy yet: `.envrcs/.envrc.user.kenn` builds xorq-labs/devcontainer's
+flake at the commit in `.envrcs/kenn.rev`, so a bump here reaches no direnv
+shell until that fragment is pointed at this repo.
 
 ## three layers
 
@@ -50,8 +53,11 @@ defaults to the PR title and the message to the PR body, so the body is what
 lands on main; the branch's commit messages do not. No CI runs: before merging,
 run `bash tests/test-fragments.sh`, `bash tests/test-sops-exec.sh`,
 `bash tests/test-sops-dotenv-check.sh` and `bash tests/test-bump-kenn.sh` on
-the head with main merged in; for a change under `nix/kenn/`, also
-`bin/bump-kenn --verify`. A
+the head with main merged in. For a change under `nix/kenn/` or to
+`bin/bump-kenn`, also run `bin/bump-kenn --verify`, which checks the release
+pins in `nix/kenn/sources.json` and does not read the source-build pins
+(`source-builds.json`, `source-build.nix`, `bun/`); those are checked by
+`bin/bump-kenn --source --verify`, which rebuilds each tool with nix. A
 pass says nothing about `.envrc` or the other fragments, `.envrc.kata`
 included, nor about `.envrc.sops` beyond the `direnv dotenv` step of
 `use_sops`.

@@ -19,7 +19,8 @@ Packages the seven kenn-io CLIs from their **upstream release binaries**:
 `de2ef11985e72d542fa69dfd295cc354dd3e8ae8`, where they lived until they moved
 here. In this directory's comments, in the suite's header and in the history
 notes below, `ADR-0005`, `ADR-0007`, `#N` issue numbers, `CLAUDE.md`,
-`tests/run-all` and the `dev/bump-*` tools are that repo's. ADR-0007 there is
+`tests/run-all` and the `dev/bump-*` tools are that repo's; ADR-0007 is its
+`docs/adr/0007-kenn-io-maintained-source-builds.md`. ADR-0007 there is
 the record of *why* source builds work the way they do and is not moved; the
 rules it set, which this repo now enforces, are in [Rules](#rules) below.
 
@@ -380,9 +381,9 @@ deliberate mismatch (`discover_source_hashes`/`harvest_hash_mismatches` in
 hashes — a clean build **is** the verification, the same way `dev/bump-nix`'s
 installer checksum has no fixture to check against either. What IS
 hermetically guarded is the shape agreement between `SOURCE_BUILD_TOOLS`,
-`source-build.nix`'s exposed attributes, `source-builds.json`'s keys and the
-`inherit (sourceBuilds)` list in `flake.nix`'s `packages` output
-(`tests/test-bump-kenn.sh` §6) — see ADR-0007's Decision 3/4 for the full
+`source-build.nix`'s exposed attributes and `source-builds.json`'s keys, and
+that `flake.nix`'s `packages` output derives the `-from-source` set with a
+suffix filter rather than listing it (`tests/test-bump-kenn.sh` §6) — see ADR-0007's Decision 3/4 for the full
 reasoning behind that split. Note the package attribute is named for the
 tool's BINARY, not its repo, while every key above uses the repo: the two
 differ only for `forge`, whose attribute is `kenn-forge-from-source`.
