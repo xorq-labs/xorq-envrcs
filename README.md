@@ -17,8 +17,10 @@ CLIs (kata among them) and their pins. Move its pins with `bin/bump-kenn`;
 `tests/test-bump-kenn.sh` guards it. What it enforces and why:
 [`nix/kenn/README.md`](nix/kenn/README.md#rules). No fragment builds from
 this copy yet: `.envrcs/.envrc.user.kenn` builds xorq-labs/devcontainer's
-flake at the commit in `.envrcs/kenn.rev`, so a bump here reaches no direnv
-shell until that fragment is pointed at this repo.
+flake at the commit in `.envrcs/kenn.rev` (or at a per-user `KENN_REV`
+override, which wins over it: [`.envrcs/README.md`](.envrcs/README.md#kenn)),
+so a bump here reaches no direnv shell until that fragment is pointed at this
+repo.
 
 ## three layers
 
