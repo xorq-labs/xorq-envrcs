@@ -41,7 +41,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Needs no kenn file: it reads only this workflow and the scripts it calls.
+      # Needs no kenn file: it reads this workflow, and the scripts it calls
+      # where they exist.
       - name: Trigger paths cover the inputs
         run: bash tests/test-kenn-ci-trigger-paths.sh
 
