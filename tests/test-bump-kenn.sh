@@ -27,6 +27,15 @@
 #      ending in bump-kenn, so `devcontainer bump-kenn` was not an invocation
 #      to it and the mutation ran GREEN. A path form (`dev/bump-kenn`) was red
 #      under both readers.
+# Second pair, for §2's `--help` run (run 2027-01-02 in this repo; baseline 75):
+#   1. FORM-ONLY — respace bin/bump-kenn's `exec python3 "$updater" "$@"` and
+#      add a trailing comment. Observed: 75 passed, 0 failed.
+#   2. SEMANTIC, in a form this suite does not write — `base="$PWD"` in place
+#      of the script-relative `base=...`. Observed red:
+#        FAIL: bin/bump-kenn --help exits 0 from another cwd
+#      Results: 74 passed, 1 failed
+#      Pointing `updater=` at update2.py fails the same line; before this
+#      assertion existed, that mutation ran 74 passed, 0 failed.
 #
 # Guard: the kenn-io toolkit flake spreads ONE tool set across four encodings,
 # and nothing else in this repo can see them disagree.
@@ -529,6 +538,15 @@ while read -r cmd; do
 done <<<"$documented"
 
 assert_true "bin/bump-kenn is executable" test -x "$bump"
+
+# ...and that it runs. Every check above reads the script's comments and mode
+# bits, so a wrapper whose path to update.py broke (a wrong `base`, a moved
+# updater) passed them all. `--help` needs neither the network nor nix; the
+# other cwd is what catches a path resolved against $PWD instead of the script.
+help_cwd="$(mktemp -d)"
+_cleanup_dirs+=("$help_cwd")
+assert_true "bin/bump-kenn --help exits 0 from another cwd" \
+    bash -c 'cd "$1" && "$2" --help >/dev/null 2>&1' _ "$help_cwd" "$bump"
 
 # --- 3. the --check / --verify exit contract --------------------------------
 
