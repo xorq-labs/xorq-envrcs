@@ -13,8 +13,8 @@
 # directory it runs in: the root, and nix/kenn/, where that README's own
 # `nix build .#...` examples run. Each is anchored to its directory, because
 # unanchored they would swallow any directory named result/ anywhere in the
-# tree. The nix/kenn/ pair is this repo's own flake and matches nothing in a
-# repo that adopts this template.
+# tree. The nix/kenn/ pair is this repo's own flake; a repo that adopts this
+# template and has no nix/kenn/ carries it inert.
 .direnv
 .venv
 /result

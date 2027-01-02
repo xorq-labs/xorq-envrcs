@@ -431,7 +431,7 @@ commit above.
   bullet under [Building from source](#building-from-source). Tools graduate,
   and can leave, one at a time. The first three are the shape agreement above
   (`test:` §6). `unguarded:` the bullet: no suite reads this README, so a
-  graduated tool with no bullet passes everything.
+  graduated tool with no bullet passes every suite.
 - **A pin may include generated files.** Where upstream ships no `bun.nix`,
   `update.py --source` generates `bun/<repo>.nix` (named in
   `SOURCE_BUILD_BUN_NIX`) before the first build round, and, when it had to
