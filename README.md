@@ -62,7 +62,9 @@ header says which spellings it can see. While `nix/kenn`, `bin/bump-kenn` and
 that suite and reports that nothing was verified.
 
 Unguarded, by decision: there is no scheduled run. Upstream kenn-io has
-replaced assets on releases it had already published, and nothing here
+replaced assets on releases it had already published
+([xorq-labs/devcontainer#155](https://github.com/xorq-labs/devcontainer/pull/155)
+found all 14 darwin hashes rotted that way), and nothing here
 notices until the next pull request that touches the kenn paths, where it
 shows up as a red `--verify` that the pull request did not cause. Also not
 run: `bin/bump-kenn --source --verify`, which rebuilds the source-build pins

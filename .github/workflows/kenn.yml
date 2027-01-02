@@ -41,7 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Needs only bash, so it runs whether or not nix/kenn exists yet.
+      # Needs no kenn file, so it runs whether or not nix/kenn exists yet.
       - name: Trigger paths cover the inputs
         run: bash tests/test-kenn-ci-trigger-paths.sh
 
