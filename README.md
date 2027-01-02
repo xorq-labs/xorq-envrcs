@@ -82,5 +82,5 @@ replaced assets on releases it had already published
 found all 14 darwin hashes rotted that way), and nothing here
 notices until the next pull request that touches the kenn paths, where it
 shows up as a red `--verify` that the pull request did not cause. Also not
-run: `bin/bump-kenn --source --verify`, which rebuilds the source-build pins
+run: `bin/bump-kenn --source --verify`, which builds the source-build pins
 and needs nix; run it by hand for a change to them.

@@ -27,7 +27,7 @@ set -euo pipefail
 # nix/kenn/source-builds.json rather than sources.json:
 #   bin/bump-kenn --source --tool kwt --rev main       # bump to a branch's HEAD
 #   bin/bump-kenn --source --check --tool kwt --rev main
-#   bin/bump-kenn --source --verify                    # rebuild every committed pin
+#   bin/bump-kenn --source --verify                    # build every committed pin
 # This mode needs a working `nix` on PATH — discovering a source-build hash
 # means actually running `nix build`, there is no manifest to read it from.
 

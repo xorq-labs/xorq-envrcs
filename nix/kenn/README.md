@@ -364,7 +364,7 @@ repos the way a release version resolves uniformly:
 ./update.py --source --tool kwt --rev main         # bump to a branch's HEAD
 ./update.py --source --tool docbank --rev abc123   # pin an explicit commit
 ./update.py --source --check --tool kwt --rev main # report drift only
-./update.py --source --verify                      # rebuild every committed pin
+./update.py --source --verify                      # build every committed pin
 ```
 
 One wrinkle when **graduating a new tool** that needs a generated `bun.nix`:
