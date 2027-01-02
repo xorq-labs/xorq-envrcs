@@ -6,7 +6,9 @@ The root `.envrc` exports `$direnv_root`, then sources fragments from
 `.envrcs/`: two that rebuild `.gitignore` and create the untracked local
 files from their tracked templates, then the secrets and user layers. A
 fresh clone needs only `direnv allow`. `tests/test-fragments.sh` tests the
-first two and the `direnv dotenv` step of `use_sops`; `tests/test-sops-exec.sh` tests the per-call secrets wrapper,
+first two, the `direnv dotenv` step of `use_sops`, `.envrc.user.kenn` with a
+stand-in `nix`, and `.envrc.kata` with a stand-in or refusing `sops_wrap`; with
+`direnv` on PATH, and unless `FRAGMENT_TESTS_STUBS=1`, it loads each fragment over direnv's own stdlib. `tests/test-sops-exec.sh` tests the per-call secrets wrapper,
 `.envrcs/sops-exec`; `tests/test-sops-dotenv-check.sh` tests
 `.envrcs/sops-dotenv-check`.
 
@@ -50,14 +52,34 @@ helpers, path conventions, and the concatenated-bundle design.
 
 PRs are squash-merged, the only method the repo allows. The squash title
 defaults to the PR title and the message to the PR body, so the body is what
-lands on main; the branch's commit messages do not. No CI runs: before merging,
-run `bash tests/test-fragments.sh`, `bash tests/test-sops-exec.sh`,
-`bash tests/test-sops-dotenv-check.sh` and `bash tests/test-bump-kenn.sh` on
-the head with main merged in. For a change under `nix/kenn/` or to
-`bin/bump-kenn`, also run `bin/bump-kenn --verify`, which checks the release
-pins in `nix/kenn/sources.json` and does not read the source-build pins
-(`source-builds.json`, `source-build.nix`, `bun/`); those are checked by
-`bin/bump-kenn --source --verify`, which rebuilds each tool with nix. A
-pass says nothing about `.envrc` or the other fragments, `.envrc.kata`
-included, nor about `.envrc.sops` beyond the `direnv dotenv` step of
-`use_sops`.
+lands on main; the branch's commit messages do not. CI runs only the kenn
+workflow ([CI](#ci)): before merging, run `bash tests/test-fragments.sh`,
+`bash tests/test-sops-exec.sh` and `bash tests/test-sops-dotenv-check.sh` on
+the head with main merged in. A pass says nothing about `.envrc` or the uv,
+flake and nix-config fragments; nothing about a real `nix` build or a real
+wrapped kata call; and nothing about `.envrc.sops` beyond the `direnv dotenv`
+step of `use_sops` and `sops_wrap`'s missing-bundle refusal, which
+`.envrc.kata` reaches.
+
+## CI
+
+[`.github/workflows/kenn.yml`](.github/workflows/kenn.yml) is the only
+workflow. It runs `bin/bump-kenn --verify`, which re-derives every committed
+release pin in `nix/kenn` from upstream's published checksum manifests, and
+`tests/test-bump-kenn.sh`, on pull requests and on pushes to main that change
+a path it lists. It also runs `tests/test-kenn-ci-trigger-paths.sh`, which
+derives what those commands read and fails on any of it the paths miss; its
+header says which spellings it can see. While `nix/kenn`, `bin/bump-kenn` and
+`tests/test-bump-kenn.sh` are all absent from the tree, the workflow runs only
+that suite and reports that nothing was verified.
+`--verify` checks the release pins in `nix/kenn/sources.json` and does not
+read the source-build pins (`source-builds.json`, `source-build.nix`, `bun/`).
+
+Unguarded, by decision: there is no scheduled run. Upstream kenn-io has
+replaced assets on releases it had already published
+([xorq-labs/devcontainer#155](https://github.com/xorq-labs/devcontainer/pull/155)
+found all 14 darwin hashes rotted that way), and nothing here
+notices until the next pull request that touches the kenn paths, where it
+shows up as a red `--verify` that the pull request did not cause. Also not
+run: `bin/bump-kenn --source --verify`, which rebuilds the source-build pins
+and needs nix; run it by hand for a change to them.

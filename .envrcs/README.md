@@ -26,8 +26,8 @@ direnv configuration split into composable fragments, sourced from the root `.en
 
 The root also tracks `.gitignore.template`, which generates the repo's
 `.gitignore` (see below), `tests/test-fragments.sh`, which tests
-`.envrc.gitignore`, `.envrc.from-template` and the `direnv dotenv` step of
-`use_sops`, `tests/test-sops-exec.sh`, which tests `sops-exec`, and
+`.envrc.gitignore`, `.envrc.from-template`, the `direnv dotenv` step of
+`use_sops`, `.envrc.user.kenn` and `.envrc.kata`, `tests/test-sops-exec.sh`, which tests `sops-exec`, and
 `tests/test-sops-dotenv-check.sh`, which tests `sops-dotenv-check`.
 
 ## Untracked (local / secret)
@@ -671,20 +671,54 @@ builds `github:xorq-labs/devcontainer/<rev>?dir=nix/kenn`. The pin lives in
 a file rather than in the fragment so that anything else needing the same
 toolkit — CI, say — can read the same revision. An empty or missing
 `kenn.rev` is an error, not a fall back to devcontainer's default branch.
-To try an upgrade before moving the pin, export `KENN_REV` (a commit, tag, or
-slash-free branch); it persists across reloads until unset:
+To try an upgrade before moving the pin, set `KENN_REV` (a commit, tag, or
+slash-free branch). Exported in the shell, it lasts until unset:
 
 ```sh
 export KENN_REV=main; direnv reload   # try it
 unset KENN_REV; direnv reload         # back to the pin
 ```
 
+For an override that outlives the shell, put `KENN_REV=<rev>` in
+`.env.local`, which is yours and untracked, so the checkout stays clean.
+`.env.local` is read on every load after the shell's environment, so its
+value wins over an exported one, and `unset KENN_REV` does not remove it:
+delete the line instead. Each load that reaches the kenn line with
+`KENN_REV` set prints `kenn: KENN_REV=<rev> overrides pinned <pin>` while
+the two differ, so a forgotten override shows, including once the pin moves
+past it.
+
+**An `.envrc.user` made from an earlier template** may load `.env.local`
+after the kenn line. Then a `KENN_REV` set there never reaches the fragment
+and the pin builds, unless `KENN_REV` is also exported, which then builds
+instead. When it is not exported and direnv's dotenv reads a non-empty
+`KENN_REV` from the file, each load also prints `kenn: .envrcs/.env.local sets KENN_REV=<rev>,
+but it had not been loaded when this line ran`. Each checkout reads its own
+`.envrcs/.envrc.user` (or whatever a worktree's is linked to); to check one
+before it loads:
+
+```sh
+grep -n -e 'dotenv_if_exists' -e 'envrc\.user\.kenn' .envrcs/.envrc.user
+```
+
+The `dotenv_if_exists` line must come first. The auto-create never
+overwrites an existing `.envrc.user`, so either move that line above the
+kenn line by hand, or, in a main checkout, delete the file (keep any edits
+of your own first) and reload to recreate it from the template, then
+uncomment its kenn line, which the template ships commented. An
+`.envrc.user` older than the kenn fragment has no kenn line: add
+`source_env .envrc.user.kenn` below the `dotenv_if_exists .env.local` line,
+adding that line first if the file has none.
+
 A bump is a change to `kenn.rev` alone. The file is watched, so moving it
 rebuilds on the next load.
 
 **If a build fails** — offline, or GitHub unreachable — the fragment keeps
 the previously built toolkit and says so. The layer comes up empty, with a
-`log_error`, only when nothing has been built yet or the pin is empty.
+`log_error`, when nothing usable has been built yet (none, or the earlier
+build's store path was collected), or when the revision reads as empty: an
+empty or missing `kenn.rev` and no `KENN_REV`, or a value that opens with
+whitespace (a limit the fragment's comment names).
 
 **Free by default.** `kenn-io-toolkit-all` adds `kenn-forge` (Elastic-2.0,
 unfree; the flake's own `allowUnfreePredicate` covers it, so switching
@@ -919,8 +953,8 @@ Deliberately not done, so they are not mistaken for oversights:
 │   └── .envrc.sops → use_sops on encrypted .env files; defines sops_wrap
 └── source_env_if_exists .envrcs/.envrc.user
     ├── one of: .envrc.user.{uv,flake}
-    ├── optionally also: .envrc.user.kenn → kenn-io toolkit on PATH
     ├── dotenv_if_exists .env.local → per-user non-secret values, if configured
+    ├── optionally also: .envrc.user.kenn → kenn-io toolkit on PATH
     └── optionally: .envrc.kata → kata calls to the team server,
                                   token per call via sops_wrap
 ```
