@@ -14,11 +14,13 @@
 #
 # Limits: (2) sees only those two spellings, so a path built another way (a
 # loop over names, `cd` then a relative path) is not expected, and it does not
-# recurse into the files it finds. (1) sees a path only as a bare word holding
-# a `/`. A path it misses is unchecked and the suite still passes: it fails
-# open there. Nor does it read a `branches:` or `paths-ignore:` filter on
-# either event, or a step's `working-directory:`, under which a slash-free
-# path in `run:` names a repo file (1) never sees: each of those edits passes.
+# recurse into the files it finds. (1) sees a path only as a word holding a
+# `/`, split at whitespace and at ( ) < > | & ; and the backtick, with one
+# leading `./` removed; `cd scripts && bash x.sh` names no such word. A path
+# it misses is unchecked and the suite still passes: it fails open there.
+# Nor does it read a `branches:` or `paths-ignore:` filter on either event, or
+# a step's `working-directory:`, under which a slash-free path in `run:` names
+# a repo file (1) never sees: each of those edits passes.
 #
 # Spellings: the paths lists are read by line shape, not parsed. An entry may
 # be bare, 'single-quoted' or "double-quoted". A `./` prefix, a trailing
@@ -27,14 +29,16 @@
 # covered: the suite goes red and blames the paths. The exclusion check does
 # not depend on that reading: it takes every `- ` item line in the file. A
 # flow list hides its items from it, and fails "both paths lists were found"
-# instead.
+# instead. On the run-step side, (1) reads every slash word as a repo path,
+# so one that is not a file (`application/json`, `repos/owner/x`) fails
+# "<word> is a trigger path" too.
 #
 # Mutation pair (ADR-0005 §2 in xorq-labs/devcontainer; runs of 2027-01-02):
 #   FORM-ONLY: swap `nix/kenn/**` and `bin/bump-kenn` in BOTH lists, add a
 #   comment line between them, and fold the guard's `run:` into `run: >-` on
-#   the next line: green, 13 passed, unchanged.
+#   the next line: green, 16 passed, unchanged.
 #   SEMANTIC, in a form this suite does not write: comment out
-#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 12 passed,
+#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 15 passed,
 #   1 failed, on "bin/bump-kenn is a trigger path".
 #   The exclusion refusal: `- "!nix/kenn/sources.json"` after `- bin/bump-kenn`
 #   in both lists is red on "no paths entry is an exclusion". With the readers
@@ -123,8 +127,37 @@ run_lines() {
         }
         /^ *(- )?run: *[|>][-+]? *$/ { match($0, /^ */); indent = RLENGTH; in_block = 1; next }
         /^ *(- )?run: / { sub(/^ *(- )?run: */, ""); print }
-    ' "$workflow"
+    ' "${1:-$workflow}"
 }
+
+# (1)'s words: run-step text split at whitespace and at the shell's
+# metacharacters ( ) < > | & ; and the backtick, so `$(bash x/y.sh)` and
+# `cmd x/y.py>out` yield the path; quotes and one leading `./` removed; kept
+# when the rest is a repo-relative path holding a `/`.
+run_words() { # [file]
+    run_lines "$@" | tr -s ' \t()<>|&;`' '\n' | sed -e 's/^["'"'"']//' -e 's/["'"'"';]*$//' -e 's|^\./||' \
+        | grep -E '^[A-Za-z0-9_.][A-Za-z0-9_.-]*(/[A-Za-z0-9_.-]+)+$' | sort -u || true
+}
+
+# The word split against a fixture: each shape is seen only when the real
+# workflow happens to use it.
+run_fixture=$(mktemp)
+trap 'rm -f "$fixture" "$run_fixture"' EXIT
+cat >"$run_fixture" <<'EOF'
+jobs:
+  j:
+    steps:
+      - run: out=$(bash scripts/a.sh)
+      - run: python3 scripts/b.py>out.txt
+      - run: bash ./scripts/c.sh
+EOF
+for c in "scripts/a.sh inside \$(...)" "scripts/b.py before a redirect" "scripts/c.sh after a ./ prefix"; do
+    if run_words "$run_fixture" | grep -qxF "${c%% *}"; then
+        pass "a run-step path is found: $c"
+    else
+        fail "a run-step path is found: $c" "got: $(run_words "$run_fixture" | tr '\n' ' ')"
+    fi
+done
 
 # Covered = listed, or under a listed `dir/**`, exclusions applied in list
 # order: GitHub's matcher is last-match-wins. A directory that exists is
@@ -171,10 +204,9 @@ else
         "this suite cannot tell which inputs an exclusion drops; list the kept paths instead"
 fi
 
-# (1) Bare words containing a `/`, after stripping quotes, that are not a
-# variable, an absolute path, an option or an annotation.
-mapfile -t run_paths < <(run_lines | tr -s ' \t' '\n' | sed -e 's/^["'"'"']//' -e 's/["'"'"';]*$//' \
-    | grep -E '^[A-Za-z0-9_.][A-Za-z0-9_.-]*(/[A-Za-z0-9_.-]+)+$' | sort -u || true)
+# (1) run_words' output: repo-relative words holding a `/`, not a variable,
+# an absolute path, an option or an annotation.
+mapfile -t run_paths < <(run_words)
 if [ "${#run_paths[@]}" -gt 0 ]; then
     pass "run steps name repo paths (${#run_paths[@]})"
 else
