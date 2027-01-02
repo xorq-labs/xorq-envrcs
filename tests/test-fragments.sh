@@ -85,7 +85,8 @@ loader='
     }
     cd "$direnv_root"
     source_env ".envrcs/$2"
-    [ "$2" != .envrc.user.kenn ] || echo "XDG_DATA_DIRS=${XDG_DATA_DIRS-unset}" >&2
+    # From a child process, so only an exported value shows.
+    [ "$2" != .envrc.user.kenn ] || bash -c '"'"'echo "XDG_DATA_DIRS=${XDG_DATA_DIRS-unset}"'"'"' >&2
     for v in _gitignore_tmp _gitignore_rc _from_template_f _from_template_rc _from_template_dirs _from_template_todo; do
         [ -z "${!v+set}" ] || echo "$v"
     done
@@ -496,6 +497,14 @@ check "kenn: ... and its share/ first on XDG_DATA_DIRS, before the spec default"
 check "kenn: ... with no override, says nothing of one" eval "! overrides '$r.err'"
 check "kenn: ... and reports no error" no_errors "$r.err"
 check "kenn: ... and watches kenn.rev" grep -qxF "$r/.envrcs/kenn.rev" "$r.watch"
+# XDG_DATA_DIRS already set: share/ goes in front of it, and it is kept.
+r=$work/n1x
+scratch_repo "$r"
+cp "$repo/.envrcs/.envrc.user.kenn" "$r/.envrcs/"
+echo aaa111 >"$r/.envrcs/kenn.rev"
+(unset KENN_REV; XDG_DATA_DIRS=/opt/a:/opt/b PATH=$work/nix-ok:$PATH load "$r" .envrc.user.kenn >/dev/null)
+check "kenn: an XDG_DATA_DIRS already set is kept, after share/" \
+    grep -qxF "XDG_DATA_DIRS=$r/.direnv/kenn-toolkit/share:/opt/a:/opt/b" "$r.err"
 
 r=$work/n2
 override_msg='log_status: kenn: KENN_REV=bbb222 overrides pinned aaa111; to build the pin, delete KENN_REV from .envrcs/.env.local, or unset it if exported'
