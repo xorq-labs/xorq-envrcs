@@ -545,8 +545,12 @@ assert_true "bin/bump-kenn is executable" test -x "$bump"
 # other cwd is what catches a path resolved against $PWD instead of the script.
 help_cwd="$(mktemp -d)"
 _cleanup_dirs+=("$help_cwd")
-assert_true "bin/bump-kenn --help exits 0 from another cwd" \
-    bash -c 'cd "$1" && "$2" --help >/dev/null 2>&1' _ "$help_cwd" "$bump"
+# The usage line is update.py's own, so a wrapper that exits 0 without running
+# the updater (an `exec` turned into a no-op) fails here.
+help_out="$(cd "$help_cwd" && "$bump" --help 2>&1)" && help_rc=0 || help_rc=$?
+assert_eq "bin/bump-kenn --help exits 0 from another cwd" "0" "$help_rc"
+assert_true "bin/bump-kenn --help prints update.py's usage" \
+    grep -q '^usage: update.py' <<<"$help_out"
 
 # --- 3. the --check / --verify exit contract --------------------------------
 
