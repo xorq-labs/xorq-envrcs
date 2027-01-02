@@ -485,7 +485,7 @@ kenn_load() {
     fi
 }
 builds() {
-    grep -qxF -- "--extra-experimental-features nix-command flakes build --out-link $1/.direnv/kenn-toolkit github:xorq-labs/devcontainer/$2?dir=nix/kenn#kenn-io-toolkit" "$1.nix"
+    grep -qxF -- "--extra-experimental-features nix-command flakes build --out-link $1/.direnv/kenn-toolkit github:xorq-labs/xorq-envrcs/$2?dir=nix/kenn#kenn-io-toolkit" "$1.nix"
 }
 overrides() { grep -q '^log_status: kenn: KENN_REV=.* overrides pinned' "$1"; }
 
@@ -539,10 +539,15 @@ cp "$repo/.envrcs/.envrc.user.kenn" "$r/.envrcs/"
 echo aaa111 >"$r/.envrcs/kenn.rev"
 (unset KENN_REV; PATH=$work/nix-fail:$PATH load "$r" .envrc.user.kenn >/dev/null)
 check "kenn: a failed first build is an error" grep -q '^log_error: kenn: could not build' "$r.err"
+moved_hint='(kenn.rev and KENN_REV name xorq-labs/xorq-envrcs revisions; a xorq-labs/devcontainer one (from before the flake moved) does not resolve here)'
+check "kenn: ... naming the flake it tried, and that a devcontainer revision does not resolve there" \
+    grep -qxF "log_error: kenn: could not build github:xorq-labs/xorq-envrcs/aaa111?dir=nix/kenn#kenn-io-toolkit $moved_hint" "$r.err"
 check "kenn: ... and puts nothing on PATH" eval "! grep -q '^PATH_add:' '$r.err'"
 mkdir -p "$r/.direnv/kenn-toolkit/bin"
 (unset KENN_REV; PATH=$work/nix-fail:$PATH load "$r" .envrc.user.kenn >/dev/null)
 check "kenn: a failed build keeps an earlier one" grep -q '^log_status: kenn: build failed -- using previously built toolkit' "$r.err"
+check "kenn: ... and says a devcontainer revision does not resolve here" \
+    grep -qxF "log_status: kenn: build failed -- using previously built toolkit $moved_hint" "$r.err"
 check "kenn: ... on PATH" grep -qF "PATH_add: $r/.direnv/kenn-toolkit/bin" "$r.err"
 # A link left with no bin/ under it (a store path that lacks one) is no
 # earlier toolkit: the failed build is an error, as on a first build.

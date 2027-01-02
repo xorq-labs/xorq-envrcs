@@ -1,4 +1,4 @@
-# kenn-io toolkit on PATH, built from xorq-labs/devcontainer nix/kenn at the
+# kenn-io toolkit on PATH, built from xorq-labs/xorq-envrcs nix/kenn at the
 # revision in kenn.rev. Additive to .envrc.user.{uv,flake}. Why a PATH layer
 # rather than `use flake`: .envrcs/README.md, "kenn".
 
@@ -36,7 +36,11 @@ elif [ -z "${KENN_REV:-}" ] && grep -qs KENN_REV "$direnv_root/.envrcs/.env.loca
         printf '%s' "${KENN_REV:-}") && kenn_late="${kenn_late%%[[:space:]]*}" && [ -n "$kenn_late" ]; then
     log_status "kenn: .envrcs/.env.local sets KENN_REV=$kenn_late, but it had not been loaded when this line ran, so the pin builds; in .envrcs/.envrc.user, put dotenv_if_exists .env.local above source_env .envrc.user.kenn (.envrcs/README.md, \"kenn\")"
 fi
-kenn_flake="github:xorq-labs/devcontainer/${kenn_rev}?dir=nix/kenn"
+kenn_flake="github:xorq-labs/xorq-envrcs/${kenn_rev}?dir=nix/kenn"
+# Until 2027-01 the flake lived in xorq-labs/devcontainer, so a pin or a
+# KENN_REV copied from before the move names a commit this repo does not
+# have. Said only when a build fails, where that is a likely cause.
+kenn_moved="kenn.rev and KENN_REV name xorq-labs/xorq-envrcs revisions; a xorq-labs/devcontainer one (from before the flake moved) does not resolve here"
 # Not -all: it adds kenn-forge (unfree, Elastic-2.0), a licensing call rather
 # than a template default.
 kenn_attr="kenn-io-toolkit"
@@ -64,8 +68,8 @@ elif nix --extra-experimental-features 'nix-command flakes' \
        build --out-link "$kenn_link" "${kenn_flake}#${kenn_attr}"; then
     kenn_layer
 elif [ -d "$kenn_link/bin" ]; then
-    log_status "kenn: build failed -- using previously built toolkit"
+    log_status "kenn: build failed -- using previously built toolkit ($kenn_moved)"
     kenn_layer
 else
-    log_error "kenn: could not build ${kenn_flake}#${kenn_attr}"
+    log_error "kenn: could not build ${kenn_flake}#${kenn_attr} ($kenn_moved)"
 fi

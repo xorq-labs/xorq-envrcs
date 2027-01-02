@@ -17,8 +17,8 @@ direnv configuration split into composable fragments, sourced from the root `.en
 | `.envrc.user.template` | Default user env: loads `.env.local`; both toolchain fragments commented, pick one; kenn layer commented, optional |
 | `.envrc.user.flake` | User env variant: nix flake (immutable install); no-ops without a `flake.nix`, and watches for one appearing |
 | `.envrc.user.uv` | User env variant: uv sync + venv activation; guards on `pyproject.toml` existing, not on whether you use uv |
-| `.envrc.user.kenn` | Additive user layer: kenn-io toolkit (kata, kwt, roborev, ...) on PATH from the devcontainer flake |
-| `kenn.rev` | The one devcontainer revision `.envrc.user.kenn` builds from |
+| `.envrc.user.kenn` | Additive user layer: kenn-io toolkit (kata, kwt, roborev, ...) on PATH from this repo's `nix/kenn` flake |
+| `kenn.rev` | The one xorq-envrcs revision `.envrc.user.kenn` builds from |
 | `.envrc.kata` | Opt-in: kata calls go to a team server, from `KATA_TEAM_SERVER` and a `KATA_TEAM_TOKEN` key kata gets per call |
 | `.env.local.template` | Third layer: per-user, non-secret dotenv values |
 | `.env.secrets.demo.sops-encrypted` | Encrypted demo bundle the secrets layer decrypts |
@@ -667,11 +667,11 @@ worktree is deleted, keeping every toolkit it ever built alive. The
 is the direnvrc's own choice and applies to every repo. The kenn link is
 this template's, so it stays in the checkout.
 
-**Pinned.** `kenn.rev` holds one full devcontainer commit, and the fragment
-builds `github:xorq-labs/devcontainer/<rev>?dir=nix/kenn`. The pin lives in
+**Pinned.** `kenn.rev` holds one full xorq-envrcs commit, and the fragment
+builds `github:xorq-labs/xorq-envrcs/<rev>?dir=nix/kenn`. The pin lives in
 a file rather than in the fragment so that anything else needing the same
 toolkit — CI, say — can read the same revision. An empty or missing
-`kenn.rev` is an error, not a fall back to devcontainer's default branch.
+`kenn.rev` is an error, not a fall back to xorq-envrcs's default branch.
 To try an upgrade before moving the pin, set `KENN_REV` (a commit, tag, or
 slash-free branch). Exported in the shell, it lasts until unset:
 
@@ -714,6 +714,20 @@ adding that line first if the file has none.
 A bump is a change to `kenn.rev` alone. The file is watched, so moving it
 rebuilds on the next load.
 
+**Moved from devcontainer.** Until 2027-01 the flake lived in
+xorq-labs/devcontainer, and the fragment built from there. A repo that
+copies this layout takes the new `.envrc.user.kenn` and a `kenn.rev` naming
+an xorq-envrcs commit in one change. A devcontainer commit is not in this
+repo, so where nix has never fetched it, a `kenn.rev` or a `KENN_REV` (in
+`.env.local` or the shell) still naming one fails to build, and the failure
+message says this is a likely cause. Where nix HAS fetched it — any machine
+that built the old pin — it builds anyway, silently: nix 2.34.8 keys its
+fetcher cache by commit alone, so
+`github:xorq-labs/xorq-envrcs/<devcontainer commit>` resolves from the
+cache, `--refresh` included, and the old toolkit goes on PATH with no
+message. After the move, check that `kenn.rev` and any `KENN_REV` name an
+xorq-envrcs commit; `kata version` shows which toolkit loaded.
+
 **If a build fails** — offline, or GitHub unreachable — the fragment keeps
 the previously built toolkit and says so. The layer comes up empty, with a
 `log_error`, when nothing usable has been built yet (none, or the earlier
@@ -727,7 +741,7 @@ unfree; the flake's own `allowUnfreePredicate` covers it, so switching
 default.
 
 It needs `nix` with network access to GitHub on the first load, and nothing
-else: no devcontainer checkout, and no nix-direnv. There is no cache: every
+else: no checkout of this repo, and no nix-direnv. There is no cache: every
 load re-evaluates the flake (a few seconds), offline after the first.
 
 ## kata
@@ -852,9 +866,9 @@ complains. `uv` or `nix` only if you enable that toolchain fragment.
 `.envrcs/` except `demo-age-key.txt` and `.env.secrets.demo.sops-encrypted`
 — those two exist so *this* repo demonstrates itself. `nix/kenn/`,
 `bin/` and `tests/` are not part of the layout either: a flake is consumed
-by reference (the `kenn` fragment builds one from a flake ref — today
-devcontainer's, at `kenn.rev` or a per-user `KENN_REV` override ([kenn](#kenn)),
-not this repo's `nix/kenn/`), never copied,
+by reference (the `kenn` fragment builds this repo's `nix/kenn/` from a
+flake ref, at `kenn.rev` or a per-user `KENN_REV` override ([kenn](#kenn))),
+never copied,
 and `.envrc.from-template` copies nothing into another repo — it only creates
 `.envrc.secrets` and `.envrc.user` from their templates, in the checkout that
 loads it.
