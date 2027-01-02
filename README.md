@@ -10,6 +10,11 @@ first two and the `direnv dotenv` step of `use_sops`; `tests/test-sops-exec.sh` 
 `.envrcs/sops-exec`; `tests/test-sops-dotenv-check.sh` tests
 `.envrcs/sops-dotenv-check`.
 
+It also holds the kenn-io toolkit flake, `nix/kenn/`: the seven kenn-io
+CLIs (kata among them) pinned in one place. Move its pins with
+`bin/bump-kenn`; `tests/test-bump-kenn.sh` guards it. What it enforces and
+why: [`nix/kenn/README.md`](nix/kenn/README.md#rules).
+
 ## three layers
 
 | layer | file | holds |
@@ -43,8 +48,10 @@ helpers, path conventions, and the concatenated-bundle design.
 PRs are squash-merged, the only method the repo allows. The squash title
 defaults to the PR title and the message to the PR body, so the body is what
 lands on main; the branch's commit messages do not. No CI runs: before merging,
-run `bash tests/test-fragments.sh`, `bash tests/test-sops-exec.sh` and
-`bash tests/test-sops-dotenv-check.sh` on the head with main merged in. A
+run `bash tests/test-fragments.sh`, `bash tests/test-sops-exec.sh`,
+`bash tests/test-sops-dotenv-check.sh` and `bash tests/test-bump-kenn.sh` on
+the head with main merged in; for a change under `nix/kenn/`, also
+`bin/bump-kenn --verify`. A
 pass says nothing about `.envrc` or the other fragments, `.envrc.kata`
 included, nor about `.envrc.sops` beyond the `direnv dotenv` step of
 `use_sops`.

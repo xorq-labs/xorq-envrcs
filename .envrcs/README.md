@@ -814,7 +814,12 @@ complains. `uv` or `nix` only if you enable that toolchain fragment.
 
 **What to copy.** The root `.envrc`, `.gitignore.template`, and all of
 `.envrcs/` except `demo-age-key.txt` and `.env.secrets.demo.sops-encrypted`
-— those two exist so *this* repo demonstrates itself. Leaving them out is
+— those two exist so *this* repo demonstrates itself. `nix/kenn/`,
+`bin/` and `tests/` are not part of the layout either: the flake is consumed
+by reference (the `kenn` fragment builds it from a flake ref), never copied,
+and `.envrc.from-template` copies nothing into another repo — it only creates
+`.envrc.secrets` and `.envrc.user` from their templates, in this checkout.
+Leaving the two demo files out is
 safe: the demo line in `.envrc.secrets.template` watches a bundle that isn't
 there and no-ops. The templates are optional too: leave out
 `.envrc.secrets.template` (with `.envrc.sops`, `sops-exec`, `sops-gpg-no-pinentry`, `sops-dotenv-check` and the demo files) if you have

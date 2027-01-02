@@ -1,4 +1,33 @@
 #!/usr/bin/env bash
+# Copied, with nix/kenn/ and bin/bump-kenn, from xorq-labs/devcontainer at
+# de2ef11985e72d542fa69dfd295cc354dd3e8ae8, where the flake lived until it
+# moved here. Read the header below as written in that repo: "this repo",
+# ADR-0005/ADR-0007, #N issue numbers, CLAUDE.md, tests/run-all and the
+# dev/bump-* tools are all devcontainer's, and the mutation records (the
+# "Verified" block and the numbered pairs) were run there, against that tree,
+# so their assertion counts are that suite's, not this one's. Three things
+# differ here: the shared harness is inlined (this repo's suites are
+# standalone); §2 checks bin/bump-kenn's documented invocation instead of
+# devcontainer's command table; and §5 is not carried — it guarded
+# devcontainer's own .envrcs/.envrc.user.kenn, which did not move, and this
+# repo's fragment of that name builds from a github: flake ref, not a local
+# checkout. nix/kenn/README.md, "Rules", is this repo's statement of what the
+# suite guards.
+#
+# Mutation pair for the adapted §2 (run 2027-01-02 in this repo; baseline 74):
+#   1. FORM-ONLY — indent two of bin/bump-kenn's usage examples further and
+#      widen one's comment column.
+#      Observed: 74 passed, 0 failed.
+#   2. SEMANTIC, in a form this suite does not write — rewrite one usage
+#      example as `devcontainer bump-kenn --verify`, the spelling it was
+#      copied from, leaving the script in place. Observed red:
+#        FAIL: documented 'devcontainer' resolves to bin/bump-kenn
+#      Results: 74 passed, 1 failed
+#      The first reader skipped that line instead: it matched only a path
+#      ending in bump-kenn, so `devcontainer bump-kenn` was not an invocation
+#      to it and the mutation ran GREEN. A path form (`dev/bump-kenn`) was red
+#      under both readers.
+#
 # Guard: the kenn-io toolkit flake spreads ONE tool set across four encodings,
 # and nothing else in this repo can see them disagree.
 #
@@ -321,7 +350,53 @@
 # piece of real logic generation adds (degrade_git_lock_entries).
 set -euo pipefail
 
-. "$(dirname "$(readlink -f "$0")")/lib/harness.sh"
+# The assert helpers devcontainer's tests/lib/harness.sh provided, inlined:
+# this repo's other suites are standalone and it has no tests/lib/.
+PASS=0 FAIL=0
+_cleanup_dirs=()
+cleanup() {
+    local d
+    for d in "${_cleanup_dirs[@]}"; do rm -rf "$d" 2>/dev/null || true; done
+}
+trap cleanup EXIT
+_pass() {
+    echo "  PASS: $1"
+    PASS=$((PASS + 1))
+}
+_fail() {
+    echo "  FAIL: $1"
+    shift
+    local line
+    for line in "$@"; do echo "    $line"; done
+    FAIL=$((FAIL + 1))
+}
+assert_eq() {
+    if [ "$2" = "$3" ]; then _pass "$1"; else _fail "$1" "expected: $2" "actual:   $3"; fi
+}
+assert_nonempty() {
+    if [ -n "$2" ]; then _pass "$1"; else _fail "$1" "empty — anchor missed? file moved?"; fi
+}
+assert_contains() {
+    if [[ "$3" == *"$2"* ]]; then _pass "$1"; else _fail "$1" "expected to contain: $2" "got: $3"; fi
+}
+assert_not_contains() {
+    if [[ "$3" != *"$2"* ]]; then _pass "$1"; else _fail "$1" "expected NOT to contain: $2" "got: $3"; fi
+}
+assert_true() {
+    local label="$1"
+    shift
+    if "$@"; then _pass "$label"; else _fail "$label" "command failed: $*"; fi
+}
+assert_false() {
+    local label="$1"
+    shift
+    if "$@"; then _fail "$label" "command unexpectedly succeeded: $*"; else _pass "$label"; fi
+}
+finish() {
+    echo ""
+    echo "Results: $PASS passed, $FAIL failed"
+    [ "$FAIL" -eq 0 ] || exit 1
+}
 
 DEV_BASE="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 KENN="$DEV_BASE/nix/kenn"
@@ -433,23 +508,27 @@ assert_contains "flake.nix's default app is a known binary" \
 echo ""
 echo "== bump-kenn wiring =="
 
-bump="$DEV_BASE/dev/bump-kenn"
-table="$DEV_BASE/lib/command-table.tsv"
+bump="$DEV_BASE/bin/bump-kenn"
 
-# dispatch-arm <-> table-row equality is tests/test-completions-sync.sh's job.
-# What it cannot see is that bump-kenn's own usage header documents an
-# invocation that resolves: it shipped saying `devcontainer bump-kenn` while
-# being in neither the table nor the dispatch, so the documented command
-# printed the usage screen and did nothing.
-documented="$(sed -n 's/^# *devcontainer \([a-z-]*\).*/\1/p' "$bump" | sort -u)"
-assert_nonempty "bump-kenn documents a devcontainer invocation" "$documented"
+# In devcontainer this section checked that the usage header's `devcontainer
+# bump-kenn` invocation was a command-table row: it had shipped documenting a
+# command that printed the usage screen and did nothing. Here there is no
+# dispatcher, so the same failure is a usage example naming a path that is not
+# this script. Every documented invocation must resolve, from the repo root,
+# to bin/bump-kenn itself. Fail-closed on shape: EVERY comment line that
+# names bump-kenn is read as an invocation, its first word the command, so a
+# line reverting to `devcontainer bump-kenn ...` fails rather than being
+# skipped as not-an-invocation; a prose line naming bump-kenn fails too, and
+# is the price.
+documented="$(awk '/^#.*bump-kenn/ { print $2 }' "$bump" | sort -u)"
+assert_nonempty "bump-kenn documents an invocation" "$documented"
 while read -r cmd; do
     [ -n "$cmd" ] || continue
-    assert_true "documented '$cmd' is a command-table row" \
-        grep -q "^$cmd	" "$table"
+    assert_eq "documented '$cmd' resolves to bin/bump-kenn" \
+        "$(readlink -f "$bump")" "$(readlink -f "$DEV_BASE/$cmd" 2>/dev/null || true)"
 done <<<"$documented"
 
-assert_true "dev/bump-kenn is executable" test -x "$bump"
+assert_true "bin/bump-kenn is executable" test -x "$bump"
 
 # --- 3. the --check / --verify exit contract --------------------------------
 
@@ -731,71 +810,10 @@ assert_eq "--pin accepts a leading 'v' and stores the bare version" "1.0.0" \
     "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["kata"]["version"])' \
         "$sandbox/sources.json")"
 
-# --- 5. .envrc.user.kenn's checkout discovery --------------------------------
-
-echo ""
-echo "== .envrc.user.kenn checkout discovery =="
-
-# .envrcs/ is the least-guarded tier in the repo (no shared library, and until
-# this block no suite exercised a fragment at all), which is how the sibling
-# layout got missed: .envrc.user.template puts the framework's dev/ on PATH via
-# `PATH_add $direnv_root/../devcontainer/dev`, while this fragment only tried
-# $direnv_root and one absolute path — so a sibling checkout got the scripts
-# and was then told the flake did not exist.
-#
-# Driven functionally rather than by grepping for the path expression: the
-# fragment is SOURCED against a stubbed direnv (use flake / log_error / PATH_add
-# are direnv stdlib, absent under bash), so what is asserted is the resolution
-# these two files must agree on, not the spelling of either.
-env_kenn="$DEV_BASE/.envrcs/.envrc.user.kenn"
-template="$DEV_BASE/.envrcs/.envrc.user.template"
-
-# Derive the layout the template assumes rather than restating it here.
-template_sibling="$(sed -n 's|.*PATH_add \$direnv_root/\.\./\([A-Za-z0-9_-]*\)/dev.*|\1|p' "$template")"
-assert_eq "the template still assumes a sibling framework checkout" "devcontainer" "$template_sibling"
-
-# resolve <direnv_root> <fake-home> -> the DEVCONTAINER_HOME the fragment picks
-resolve() {
-    local root="$1" home="$2"
-    env -i HOME="$home" PATH="$PATH" bash -c '
-        direnv_root="$1"
-        use() { :; }
-        log_error() { :; }
-        . "$2"
-        printf "%s\n" "$DEVCONTAINER_HOME"
-    ' _ "$root" "$env_kenn"
-}
-
-layouts="$(mktemp -d)"
-_cleanup_dirs+=("$layouts")
-
-# (a) sourced inside the framework repo itself
-mkdir -p "$layouts/self/nix/kenn"
-assert_eq "in-repo layout resolves to the checkout itself" "$layouts/self" \
-    "$(resolve "$layouts/self" "$layouts/nohome")"
-
-# (b) the sibling layout the template assumes: project beside the framework
-mkdir -p "$layouts/work/$template_sibling/nix/kenn" "$layouts/work/proj"
-assert_eq "sibling layout resolves to the framework beside the project" \
-    "$layouts/work/$template_sibling" \
-    "$(resolve "$layouts/work/proj" "$layouts/nohome")"
-
-# (c) neither: the conventional absolute path, which the flake really is under
-mkdir -p "$layouts/home/repos/github/devcontainer/nix/kenn" "$layouts/elsewhere"
-assert_eq "otherwise the conventional \$HOME path wins" \
-    "$layouts/home/repos/github/devcontainer" \
-    "$(resolve "$layouts/elsewhere" "$layouts/home")"
-
-# (d) nothing anywhere: still names an actionable path for the error message
-assert_eq "an unresolvable checkout still names a path" \
-    "$layouts/bare/repos/github/devcontainer" \
-    "$(resolve "$layouts/elsewhere" "$layouts/bare")"
-
-# An explicit export always wins — it is the documented override.
-assert_eq "an explicit DEVCONTAINER_HOME is never second-guessed" "/opt/dc" \
-    "$(DEVCONTAINER_HOME=/opt/dc env -i HOME="$layouts/home" PATH="$PATH" DEVCONTAINER_HOME=/opt/dc bash -c '
-        direnv_root="$1"; use() { :; }; log_error() { :; }; . "$2"
-        printf "%s\n" "$DEVCONTAINER_HOME"' _ "$layouts/self" "$env_kenn")"
+# --- 5. not carried -----------------------------------------------------------
+# devcontainer's §5 guarded its own .envrcs/.envrc.user.kenn, which stayed
+# there; see the note at the top of this file. The number is kept so the
+# section references in the header still point where they did.
 
 # --- 6. source builds (ADR-0007) ---------------------------------------------
 

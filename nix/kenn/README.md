@@ -14,6 +14,15 @@ Packages the seven kenn-io CLIs from their **upstream release binaries**:
 
 `kenn-io/kit` is a Go library with no binary, so there is nothing to package.
 
+**Where this came from.** This flake, `bin/bump-kenn` and
+`tests/test-bump-kenn.sh` were copied from xorq-labs/devcontainer at
+`de2ef11985e72d542fa69dfd295cc354dd3e8ae8`, where they lived until they moved
+here. In this directory's comments, in the suite's header and in the history
+notes below, `ADR-0005`, `ADR-0007`, `#N` issue numbers, `CLAUDE.md`,
+`tests/run-all` and the `dev/bump-*` tools are that repo's. ADR-0007 there is
+the record of *why* source builds work the way they do and is not moved; the
+rules it set, which this repo now enforces, are in [Rules](#rules) below.
+
 ## Usage
 
 ```sh
@@ -58,11 +67,10 @@ statement about ELv2.
 ./update.py --verify           # gate the committed pins (for CI)
 ```
 
-Or `devcontainer bump-kenn <same args>` — `dev/bump-kenn` is a thin wrapper
-that finds this script from anywhere.
+Or `bin/bump-kenn <same args>` from the repo root — a thin wrapper that finds
+this script from anywhere.
 
-`--check` and `--verify` are not interchangeable, and follow the same split as
-`dev/bump-hadolint` and `dev/bump-nix-base`:
+`--check` and `--verify` are not interchangeable:
 
 - **`--check` is a report.** Drift is news, not a failure — it exits 0 whether
   or not a newer release exists, and non-zero only when it has no report to
@@ -74,9 +82,9 @@ that finds this script from anywhere.
   rather than passing unchecked.
 
 `TOOLS` in `update.py`, `toolMeta` in `packages.nix`, `sources.json`'s keys and
-`flake.nix`'s `systems` are four encodings of one tool set, and nothing here
-evaluates the flake in CI — `tests/test-bump-kenn.sh` is the drift guard, and
-also pins the exit contract above.
+`flake.nix`'s `systems` are four encodings of one tool set;
+`tests/test-bump-kenn.sh` is the drift guard, and also pins the exit contract
+above (see [Rules](#rules)).
 
 `update.py` is both the bootstrap and the update path — generating the first 28
 hashes and refreshing them are the same operation, so there was never a
@@ -347,7 +355,7 @@ All seven are **maintained pins**, not point-in-time proofs:
 `nix/kenn/source-builds.json` holds the committed `rev`/`srcHash`/`vendorHash`
 (and the npm tools' `npmDepsHash`), `nix/kenn/bun/<tool>.nix` holds the
 generated bun2nix expression for the tools that need one, and `update.py` (or
-`devcontainer bump-kenn`) has a `--source` mode that writes both, kept separate
+`bin/bump-kenn`) has a `--source` mode that writes both, kept separate
 from the release commands above since a git ref has no meaning shared across
 repos the way a release version resolves uniformly:
 
@@ -378,6 +386,70 @@ hermetically guarded is the shape agreement between `SOURCE_BUILD_TOOLS`,
 reasoning behind that split. Note the package attribute is named for the
 tool's BINARY, not its repo, while every key above uses the repo: the two
 differ only for `forge`, whose attribute is `kenn-forge-from-source`.
+
+## Rules
+
+What this repo enforces about the flake, each with what holds it: `test:`
+is `tests/test-bump-kenn.sh` (hermetic; the section is named), `tool:` is a
+command that refuses a bad value, `unguarded:` is a deliberate gap with its
+reason. Carried from devcontainer's `CLAUDE.md` invariants and ADR-0007 at the
+commit above.
+
+- **One tool set, four encodings.** `TOOLS` in `update.py` (repo -> binary),
+  `toolMeta` in `packages.nix`, `sources.json`'s keys, and `flake.nix`'s
+  `systems` against `update.py`'s `PLATFORMS`. The binary name `kenn-forge`
+  appears twice more — `packages.nix`'s default-join filter and `flake.nix`'s
+  `allowUnfreePredicate` — and both are owned by `TOOLS["forge"]`. A tool in
+  `TOOLS` with no `toolMeta` entry regenerates `sources.json` cleanly and
+  first fails as `attribute missing` in a consumer's build (`test:` §1).
+- **`--check` reports, `--verify` gates.** `--check` exits 0 whether or not a
+  newer release exists and non-zero only when it could not resolve a version;
+  `--verify` re-derives every committed entry from its release's checksum
+  manifest and fails on a wrong hash, a vanished asset, an unresolvable
+  release, an entry for a tool `TOOLS` dropped, or an unreachable upstream. An
+  option a mode does not use is refused, not dropped: `--pin` under
+  `--verify` exits 2 (`test:` §3, §4, with `update.py`'s one network entry
+  point, `http_get`, replaced by a canned upstream).
+- **Release pins move only through `bin/bump-kenn`.** It derives every hash
+  from the release's published manifest; a hand edit to `sources.json` has no
+  such check (`tool:` `bin/bump-kenn --verify`).
+- **Source builds are a separate pin space and output surface.**
+  `source-builds.json` (a rev plus hashes) is authoritative and
+  `source-build.nix` reads it; `update.py`'s `SOURCE_BUILD_TOOLS` names the
+  graduated tools and any extra hash fields. Each is exposed as
+  `<binary>-from-source`, named for the binary, not the repo — only forge
+  differs: `kenn-forge-from-source`. `flake.nix` exposes the set with a
+  `-from-source` suffix filter; never list the names by hand, which re-creates
+  an encoding that drifts. The shape agreement is `test:` §6; whether a
+  committed hash is still right has no manifest to check against, so a real
+  build is the only oracle (`tool:` `bin/bump-kenn --source --verify`).
+- **A tool is maintained only with all four parts:** a derivation in
+  `source-build.nix`, its `--source` bump mode, guard coverage in §6, and its
+  bullet under [Building from source](#building-from-source). Tools graduate,
+  and can leave, one at a time.
+- **A pin may include generated files.** Where upstream ships no `bun.nix`,
+  `update.py --source` generates `bun/<repo>.nix` (named in
+  `SOURCE_BUILD_BUN_NIX`) before the first build round, and, when it had to
+  widen a `github:` ref, also `bun/<repo>.lock`, which `source-build.nix`
+  copies over the fetched `bun.lock`. Both halves of a widened entry (`ident`
+  and the cache-key element) widen together, and
+  `expand_unresolvable_github_refs` dereferences only a ref nix cannot
+  resolve (an annotated tag's object sha), never an abbreviated commit
+  prefix. A key with no file, a file with no key, a file `source-build.nix`
+  never imports or copies, and a missed lockfile rewrite are each silent
+  (`test:` §6; `tool:` `update.py` refuses to write an expression where the
+  rewrite missed; a stale file fails the build). The generator is this
+  flake's own `bun2nix` (`apps.bun2nix`), because `bun.nix` has no schema
+  stability across bun2nix versions.
+- **Source builds are host-platform only.** Cross-building the cgo tools to
+  darwin is out of scope until one needs it.
+- `unguarded:` `flake.nix`'s `goPinned` (one Go version and hash shared by
+  every source build) has no bump tool or test. A wrong pin breaks every
+  source build at once, loudly.
+
+devcontainer's ADR-0007 also decided that nothing evaluates this flake in CI
+(its Decision 6). That was a fact about that repo; whether this repo's CI
+does is answered by its workflow files, not here.
 
 ## Design notes
 
@@ -434,7 +506,7 @@ Built and verified with Nix 2.20.6 on `x86_64-linux`:
   one hash re-verified by downloading and hashing the tarball, and the `kata`
   x86_64-linux hash independently matches the one in `shntnu/nixos-config`.
   `tests/test-bump-kenn.sh` re-runs the mode and quirk coverage hermetically
-  against a canned upstream on every `tests/run-all`.
+  against a canned upstream on every run.
 
 Also built: `kenn-io-toolkit` (6 binaries, no `kenn-forge`),
 `kenn-io-toolkit-all` (all 7), and the `update` app — whose
