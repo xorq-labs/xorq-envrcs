@@ -16,7 +16,9 @@
 # loop over names, `cd` then a relative path) is not expected, and it does not
 # recurse into the files it finds. (1) sees a path only as a bare word holding
 # a `/`. A path it misses is unchecked and the suite still passes: it fails
-# open there.
+# open there. Nor does it read a `branches:` or `paths-ignore:` filter on
+# either event, or a step's `working-directory:`, under which a slash-free
+# path in `run:` names a repo file (1) never sees: each of those edits passes.
 #
 # Spellings: the paths lists are read by line shape, not parsed. An entry may
 # be bare, 'single-quoted' or "double-quoted". A `./` prefix, a trailing
