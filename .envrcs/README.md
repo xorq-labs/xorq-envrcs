@@ -61,8 +61,9 @@ own and does not track the template, and then nothing is generated.
 ```
 
 This is the whole of `.gitignore.template` minus its `/.gitignore*` lines
-and its `/nix/kenn/result*` pair, which only this repo's own flake needs; if
-the two ever drift, that file is the source of truth.
+and its `/nix/kenn/result*` pair, which is this repo's own flake; a repo that
+adopts this template and has no `nix/kenn/` carries it inert. If the two ever
+drift, that file is the source of truth.
 
 Until you do, `direnv allow` creates neither `.envrcs/.envrc.secrets` nor
 `.envrcs/.envrc.user`, and logs an error for each: `.envrc.from-template`
