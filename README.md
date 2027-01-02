@@ -12,6 +12,16 @@ stand-in `nix`, and `.envrc.kata` with a stand-in or refusing `sops_wrap`; with
 `.envrcs/sops-exec`; `tests/test-sops-dotenv-check.sh` tests
 `.envrcs/sops-dotenv-check`.
 
+It also holds the kenn-io toolkit flake, `nix/kenn/`: the seven kenn-io
+CLIs (kata among them) and their pins. Move its pins with `bin/bump-kenn`;
+`tests/test-bump-kenn.sh` guards it. What it enforces and why:
+[`nix/kenn/README.md`](nix/kenn/README.md#rules). No fragment builds from
+this copy yet: `.envrcs/.envrc.user.kenn` builds xorq-labs/devcontainer's
+flake at the commit in `.envrcs/kenn.rev` (or at a per-user `KENN_REV`
+override, which wins over it: [`.envrcs/README.md`](.envrcs/README.md#kenn)),
+so a bump here reaches no direnv shell until that fragment is pointed at this
+repo.
+
 ## three layers
 
 | layer | file | holds |
@@ -61,9 +71,10 @@ release pin in `nix/kenn` from upstream's published checksum manifests, and
 `tests/test-bump-kenn.sh`, on pull requests and on pushes to main that change
 a path it lists. It also runs `tests/test-kenn-ci-trigger-paths.sh`, which
 derives what those commands read and fails on any of it the paths miss; its
-header says which spellings it can see. While `nix/kenn`, `bin/bump-kenn` and
-`tests/test-bump-kenn.sh` are all absent from the tree, the workflow runs only
-that suite and reports that nothing was verified.
+header says which spellings it can see. If any of `nix/kenn/update.py`,
+`bin/bump-kenn` and `tests/test-bump-kenn.sh` is missing, the workflow fails.
+`--verify` checks the release pins in `nix/kenn/sources.json` and does not
+read the source-build pins (`source-builds.json`, `source-build.nix`, `bun/`).
 
 Unguarded, by decision: there is no scheduled run. Upstream kenn-io has
 replaced assets on releases it had already published
@@ -71,5 +82,5 @@ replaced assets on releases it had already published
 found all 14 darwin hashes rotted that way), and nothing here
 notices until the next pull request that touches the kenn paths, where it
 shows up as a red `--verify` that the pull request did not cause. Also not
-run: `bin/bump-kenn --source --verify`, which rebuilds the source-build pins
-and needs nix.
+run: `bin/bump-kenn --source --verify`, which builds the source-build pins
+and needs nix; run it by hand for a change to them.

@@ -9,13 +9,18 @@
 /.gitignore.tmp.*
 
 # Build products of the user layer: .direnv is direnv's own cache, .venv is
-# created by `uv sync`, /result* by a nix build. The last two are anchored
-# with a leading slash: nix only ever writes them at the root, and unanchored
-# they would swallow any directory named result/ anywhere in the tree.
+# created by `uv sync`, result* by a nix build. nix writes result links in the
+# directory it runs in: the root, and nix/kenn/, where that README's own
+# `nix build .#...` examples run. Each is anchored to its directory, because
+# unanchored they would swallow any directory named result/ anywhere in the
+# tree. The nix/kenn/ pair is this repo's own flake; a repo that adopts this
+# template and has no nix/kenn/ carries it inert.
 .direnv
 .venv
 /result
 /result-*
+/nix/kenn/result
+/nix/kenn/result-*
 
 # Local direnv fragments, auto-created from their templates
 .envrcs/.envrc.secrets

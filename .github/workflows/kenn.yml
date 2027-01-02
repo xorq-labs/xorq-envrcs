@@ -41,29 +41,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Needs no kenn file, so it runs whether or not nix/kenn exists yet.
+      # Needs no kenn file: it reads this workflow, and the scripts it calls
+      # where they exist.
       - name: Trigger paths cover the inputs
         run: bash tests/test-kenn-ci-trigger-paths.sh
 
-      # This file is its own trigger path, so the PR adding it runs before
-      # nix/kenn is in the tree. All three inputs absent: say so and verify
-      # nothing. Some present and some absent: fail. Once nix/kenn is on main
-      # the all-absent case should fail too, or a tree that lost all three
-      # passes with a notice.
+      # Any of the three missing fails, all three included: a tree without them
+      # must not pass having verified nothing. (A deletion changes a listed
+      # path, so it triggers this workflow.)
       - name: kenn inputs present
-        id: inputs
         run: |
           missing=()
           for f in nix/kenn/update.py bin/bump-kenn tests/test-bump-kenn.sh; do
             [ -e "$f" ] || missing+=("$f")
           done
-          if [ "${#missing[@]}" -eq 0 ]; then
-            echo "present=true" >>"$GITHUB_OUTPUT"
-          elif [ "${#missing[@]}" -eq 3 ]; then
-            echo "::notice::the kenn inputs are not in this tree: nothing was verified"
-            echo "The kenn inputs are not in this tree: --verify and the kenn tests did not run." >>"$GITHUB_STEP_SUMMARY"
-            echo "present=false" >>"$GITHUB_OUTPUT"
-          else
+          if [ "${#missing[@]}" -ne 0 ]; then
             echo "::error::kenn inputs missing: ${missing[*]}"
             exit 1
           fi
@@ -72,9 +64,7 @@ jobs:
       # standard library. No token: --verify fetches only release assets from
       # github.com and makes no API call, the one place update.py sends one.
       - name: bump-kenn --verify
-        if: steps.inputs.outputs.present == 'true'
         run: bin/bump-kenn --verify
 
       - name: kenn tests
-        if: steps.inputs.outputs.present == 'true'
         run: bash tests/test-bump-kenn.sh

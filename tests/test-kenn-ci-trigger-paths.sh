@@ -45,10 +45,13 @@
 # Mutation pair (ADR-0005 §2 in xorq-labs/devcontainer; runs of 2027-01-02):
 #   FORM-ONLY: swap `nix/kenn/**` and `bin/bump-kenn` in BOTH lists, add a
 #   comment line between them, and fold the guard's `run:` into `run: >-` on
-#   the next line: green, 23 passed, unchanged.
+#   the next line: green, 24 passed, unchanged.
 #   SEMANTIC, in a form this suite does not write: comment out
-#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 22 passed,
+#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 23 passed,
 #   1 failed, on "bin/bump-kenn is a trigger path".
+#   The counts are for a tree holding nix/kenn: the suite derives one
+#   assertion per input path it finds, so a tree with fewer inputs passes
+#   fewer. Compare a rerun against a clean run of the same tree.
 #   The exclusion refusal: `- "!nix/kenn/sources.json"` after `- bin/bump-kenn`
 #   in both lists is red on "no list item in the workflow is a `!` exclusion".
 #   With the readers as they were before the fixture cases (single quotes

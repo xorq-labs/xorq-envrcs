@@ -60,8 +60,10 @@ own and does not track the template, and then nothing is generated.
 .envrcs/.env.secrets.kata.sops-encrypted
 ```
 
-This is the whole of `.gitignore.template` minus its three `/.gitignore*`
-lines; if the two ever drift, that file is the source of truth.
+This is the whole of `.gitignore.template` minus its `/.gitignore*` lines
+and its `/nix/kenn/result*` pair, which is this repo's own flake; a repo that
+adopts this template and has no `nix/kenn/` carries it inert. If the two ever
+drift, that file is the source of truth.
 
 Until you do, `direnv allow` creates neither `.envrcs/.envrc.secrets` nor
 `.envrcs/.envrc.user`, and logs an error for each: `.envrc.from-template`
@@ -848,7 +850,15 @@ complains. `uv` or `nix` only if you enable that toolchain fragment.
 
 **What to copy.** The root `.envrc`, `.gitignore.template`, and all of
 `.envrcs/` except `demo-age-key.txt` and `.env.secrets.demo.sops-encrypted`
-— those two exist so *this* repo demonstrates itself. Leaving them out is
+— those two exist so *this* repo demonstrates itself. `nix/kenn/`,
+`bin/` and `tests/` are not part of the layout either: a flake is consumed
+by reference (the `kenn` fragment builds one from a flake ref — today
+devcontainer's, at `kenn.rev` or a per-user `KENN_REV` override ([kenn](#kenn)),
+not this repo's `nix/kenn/`), never copied,
+and `.envrc.from-template` copies nothing into another repo — it only creates
+`.envrc.secrets` and `.envrc.user` from their templates, in the checkout that
+loads it.
+Leaving the two demo files out is
 safe: the demo line in `.envrc.secrets.template` watches a bundle that isn't
 there and no-ops. The templates are optional too: leave out
 `.envrc.secrets.template` (with `.envrc.sops`, `sops-exec`, `sops-gpg-no-pinentry`, `sops-dotenv-check` and the demo files) if you have
