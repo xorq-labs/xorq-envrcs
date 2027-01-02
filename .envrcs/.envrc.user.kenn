@@ -5,10 +5,10 @@
 # Watch before reading, so moving the pin retriggers the reload.
 watch_file "$direnv_root/.envrcs/kenn.rev"
 
-# KENN_REV overrides the pin: a commit, tag, or slash-free branch. Export it,
-# or set it in .env.local; a one-shot `KENN_REV=x direnv reload` never reaches
-# the eval. Empty pin refuses: `github:owner/repo/` would silently float on the
-# default branch. Of each, the text before the first whitespace counts, so the
+# KENN_REV overrides the pin: a full commit, tag, or slash-free branch. Export
+# it, or set it in .env.local; a one-shot `KENN_REV=x direnv reload` never
+# reaches the eval. Empty pin refuses rather than fetch with no revision,
+# which would float on the default branch. Of each, the text before the first whitespace counts, so the
 # pin's line can carry a trailing comment. An accepted limit
 # (decision=kenn-rev-first-token): a kenn.rev opening with whitespace reads as
 # empty and is refused, and one whose first line is a `#` comment builds `#`.
@@ -36,11 +36,19 @@ elif [ -z "${KENN_REV:-}" ] && grep -qs KENN_REV "$direnv_root/.envrcs/.env.loca
         printf '%s' "${KENN_REV:-}") && kenn_late="${kenn_late%%[[:space:]]*}" && [ -n "$kenn_late" ]; then
     log_status "kenn: .envrcs/.env.local sets KENN_REV=$kenn_late, but it had not been loaded when this line ran, so the pin builds; in .envrcs/.envrc.user, put dotenv_if_exists .env.local above source_env .envrc.user.kenn (.envrcs/README.md, \"kenn\")"
 fi
-kenn_flake="github:xorq-labs/xorq-envrcs/${kenn_rev}?dir=nix/kenn"
-# Until 2027-01 the flake lived in xorq-labs/devcontainer, so a pin or a
-# KENN_REV copied from before the move names a commit this repo does not
-# have. Said only when a build fails, where that is a likely cause.
-kenn_moved="kenn.rev and KENN_REV name xorq-labs/xorq-envrcs revisions; a xorq-labs/devcontainer one (from before the flake moved) does not resolve here"
+# git+https, not github: (decision=pr22-r1-git-https-drop-hint): nix 2.34.8
+# resolves github:<owner>/<repo>/<commit> from its fetcher cache by commit
+# alone, so another repo's commit (devcontainer's, where the flake lived
+# until 2027-01) that was built before builds again, silently. git+https
+# fetches from this repo and fails on a commit it does not have. A full
+# 40-hex sha goes as rev=, anything else (a tag, a branch) as ref=; an
+# abbreviated sha becomes a ref= git cannot fetch, so it fails. ref=<tag> is
+# unverified until the first kenn-* tag exists (.envrcs/README.md, "kenn").
+case "$kenn_rev" in
+    *[!0-9a-f]*) kenn_sel="ref=$kenn_rev" ;;
+    *) if [ "${#kenn_rev}" -eq 40 ]; then kenn_sel="rev=$kenn_rev"; else kenn_sel="ref=$kenn_rev"; fi ;;
+esac
+kenn_flake="git+https://github.com/xorq-labs/xorq-envrcs?${kenn_sel}&dir=nix/kenn"
 # Not -all: it adds kenn-forge (unfree, Elastic-2.0), a licensing call rather
 # than a template default.
 kenn_attr="kenn-io-toolkit"
@@ -68,8 +76,8 @@ elif nix --extra-experimental-features 'nix-command flakes' \
        build --out-link "$kenn_link" "${kenn_flake}#${kenn_attr}"; then
     kenn_layer
 elif [ -d "$kenn_link/bin" ]; then
-    log_status "kenn: build failed -- using previously built toolkit ($kenn_moved)"
+    log_status "kenn: build failed -- using previously built toolkit"
     kenn_layer
 else
-    log_error "kenn: could not build ${kenn_flake}#${kenn_attr} ($kenn_moved)"
+    log_error "kenn: could not build ${kenn_flake}#${kenn_attr}"
 fi

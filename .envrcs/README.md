@@ -668,12 +668,14 @@ is the direnvrc's own choice and applies to every repo. The kenn link is
 this template's, so it stays in the checkout.
 
 **Pinned.** `kenn.rev` holds one full xorq-envrcs commit, and the fragment
-builds `github:xorq-labs/xorq-envrcs/<rev>?dir=nix/kenn`. The pin lives in
+builds `git+https://github.com/xorq-labs/xorq-envrcs?rev=<rev>&dir=nix/kenn`
+(`ref=` in place of `rev=` for anything but a full 40-hex sha). The pin lives in
 a file rather than in the fragment so that anything else needing the same
 toolkit — CI, say — can read the same revision. An empty or missing
 `kenn.rev` is an error, not a fall back to xorq-envrcs's default branch.
-To try an upgrade before moving the pin, set `KENN_REV` (a commit, tag, or
-slash-free branch). Exported in the shell, it lasts until unset:
+To try an upgrade before moving the pin, set `KENN_REV` (a full 40-hex
+commit, a tag, or a slash-free branch; an abbreviated sha fails to fetch).
+Exported in the shell, it lasts until unset:
 
 ```sh
 export KENN_REV=main; direnv reload   # try it
@@ -720,15 +722,17 @@ copies this layout takes the new `.envrc.user.kenn` and a `kenn.rev` naming
 an xorq-envrcs commit in one change: the full sha of the commit a `kenn-*`
 tag points at (`git ls-remote --tags https://github.com/xorq-labs/xorq-envrcs
 'kenn-*'`; an annotated tag's `^{}` line is its commit), whose tag notes list
-each tool's version. A devcontainer commit is not in this
-repo, so where nix has never fetched it, a `kenn.rev` or a `KENN_REV` (in
-`.env.local` or the shell) still naming one fails to build, and the failure
-message says this is a likely cause. Where nix HAS fetched it — any machine
-that built the old pin — it builds anyway, silently: nix 2.34.8 keys its
-fetcher cache by commit alone, so
-`github:xorq-labs/xorq-envrcs/<devcontainer commit>` resolves from the
-cache, `--refresh` included, and the old toolkit goes on PATH with no
-message. After the move, check each of `kenn.rev` and any `KENN_REV`:
+each tool's version. A `kenn.rev` or a `KENN_REV` (in `.env.local` or
+the shell) still naming a devcontainer commit fails to build, with `kenn:
+could not build git+https://github.com/xorq-labs/xorq-envrcs?rev=<sha>…`,
+and puts no toolkit on PATH, or keeps one built earlier with `kenn: build
+failed -- using previously built toolkit`. It fails on a machine that built
+that commit before, too: that is why the URL is `git+https:`, which fetches
+from this repo, and not `github:`, which nix 2.34.8 resolves from its fetcher
+cache by commit alone, `--refresh` included, so the old toolkit would build
+again with no message. A `kenn-*` tag as `ref=` is unverified until the
+first one exists. To check each of `kenn.rev` and any `KENN_REV` before a
+load:
 
 ```sh
 gh api "repos/xorq-labs/xorq-envrcs/commits/$(head -n1 .envrcs/kenn.rev)" --jq .sha
