@@ -18,6 +18,13 @@
 # a `/`. A path it misses is unchecked and the suite still passes: it fails
 # open there.
 #
+# Spellings: the paths lists are read by line shape, not parsed. An entry may
+# be bare, 'single-quoted' or "double-quoted". A `./` prefix, a trailing
+# comment, a blank line inside a list, or a flow list (`paths: [a, b]`) is read
+# differently from how GitHub reads it, so a covered path can show as not
+# covered: the suite goes red and blames the paths. The exclusion check does
+# not depend on that reading: it takes every list item in the file.
+#
 # Mutation pair (ADR-0005 §2 in xorq-labs/devcontainer; runs of 2027-01-02):
 #   FORM-ONLY: swap `nix/kenn/**` and `bin/bump-kenn` in BOTH lists, add a
 #   comment line between them, and fold the guard's `run:` into `run: >-` on
