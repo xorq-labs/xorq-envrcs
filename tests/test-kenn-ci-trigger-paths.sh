@@ -21,13 +21,15 @@
 # Mutation pair (ADR-0005 §2 in xorq-labs/devcontainer; runs of 2027-01-02):
 #   FORM-ONLY: swap `nix/kenn/**` and `bin/bump-kenn` in BOTH lists, add a
 #   comment line between them, and fold the guard's `run:` into `run: >-` on
-#   the next line: green, 10 passed, unchanged.
+#   the next line: green, 13 passed, unchanged.
 #   SEMANTIC, in a form this suite does not write: comment out
-#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 9 passed,
+#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 12 passed,
 #   1 failed, on "bin/bump-kenn is a trigger path".
-#   The exclusion refusal: `- '!nix/kenn/sources.json'` after `- bin/bump-kenn`
-#   in both lists is red on "no paths entry is an exclusion"; the suite without
-#   that check stayed green, 9 passed, on the same edit.
+#   The exclusion refusal: `- "!nix/kenn/sources.json"` after `- bin/bump-kenn`
+#   in both lists is red on "no paths entry is an exclusion". With the readers
+#   as they were before the fixture cases (single quotes only, exclusions read
+#   from the parsed lists) that check stayed green on the same edit, and the
+#   three fixture cases failed.
 #
 # Needs bash, awk, grep, sed and GNU realpath. Usage: tests/test-kenn-ci-trigger-paths.sh
 set -euo pipefail
@@ -44,18 +46,59 @@ fail() { failures=$((failures + 1)); echo "FAIL: $1"; shift; for l in "$@"; do e
 
 [ -f "$workflow" ] || { echo "FAIL: $workflow_rel not found"; exit 1; }
 
-# One entry per line from an `on:` event's `paths:` list. Not a YAML parse:
-# the file's shape is fixed (two-space event, four-space key, six-space items).
-event_paths() {
+# One entry per line from an `on:` event's `paths:` list, one layer of single
+# or double quotes removed. Not a YAML parse: the file's shape is fixed
+# (two-space event, four-space key, six-space items).
+event_paths() { # <event> [file]
     awk -v event="  $1:" '
         $0 == event { in_event = 1; next }
         in_event && /^  [a-z_]+:/ { in_event = 0 }
         in_event && /^    paths:/ { in_paths = 1; next }
         in_paths && /^      #/ { next }
-        in_paths && /^      - / { sub(/^      - /, ""); gsub(/^'"'"'|'"'"'$/, ""); print; next }
+        in_paths && /^      - / { sub(/^      - /, ""); gsub(/^['"'"'"]|['"'"'"]$/, ""); print; next }
         in_paths { in_paths = 0 }
-    ' "$workflow"
+    ' "${2:-$workflow}"
 }
+
+# Every YAML list item in the file whose value starts with `!`, bare or
+# quoted. It reads every line rather than event_paths' output, so an entry
+# that parser stops short of (after a blank line, a comment at another
+# indent) is still seen.
+exclusions_in() { # <file>
+    grep -E '^[[:space:]]*-[[:space:]]+["'"'"']?!' "$1" | sed -E 's/^[[:space:]]*-[[:space:]]+//' || true
+}
+
+# The two readers above, against a fixture: a parse that drops or keeps a
+# quote is otherwise seen only when the real workflow happens to use it.
+fixture=$(mktemp)
+trap 'rm -f "$fixture"' EXIT
+cat >"$fixture" <<'EOF'
+on:
+  push:
+    paths:
+      - "nix/kenn/**"
+      - 'bin/bump-kenn'
+
+      - '!nix/kenn/a.json'
+  pull_request:
+    paths:
+      - "!nix/kenn/b.json"
+EOF
+if [ "$(event_paths push "$fixture" | head -n 2 | tr '\n' ' ')" = "nix/kenn/** bin/bump-kenn " ]; then
+    pass "the paths reader removes single and double quotes"
+else
+    fail "the paths reader removes single and double quotes" "got: $(event_paths push "$fixture" | tr '\n' ' ')"
+fi
+if exclusions_in "$fixture" | grep -qF 'nix/kenn/b.json'; then
+    pass "a double-quoted exclusion is found"
+else
+    fail "a double-quoted exclusion is found" "got: $(exclusions_in "$fixture" | tr '\n' ' ')"
+fi
+if exclusions_in "$fixture" | grep -qF 'nix/kenn/a.json'; then
+    pass "an exclusion after a blank line is found"
+else
+    fail "an exclusion after a blank line is found" "got: $(exclusions_in "$fixture" | tr '\n' ' ')"
+fi
 
 # Every line of every `run:` step: the value of `run: <cmd>`, or the lines
 # indented under `run: |`.
@@ -109,7 +152,7 @@ fi
 # An exclusion is refused outright. `covered` checks a directory as one file
 # inside it, so `'!nix/kenn/sources.json'` under `nix/kenn/**` would leave the
 # directory reported covered while a change to that file runs nothing.
-excl=$(printf '%s\n' "${push_paths[@]}" "${pr_paths[@]}" | grep '^!' || true)
+excl=$(exclusions_in "$workflow")
 if [ -z "$excl" ]; then
     pass "no paths entry is an exclusion"
 else
