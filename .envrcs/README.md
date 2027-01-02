@@ -680,21 +680,36 @@ unset KENN_REV; direnv reload         # back to the pin
 
 For an override that outlives the shell, put `KENN_REV=<rev>` in
 `.env.local`, which is yours and untracked, so the checkout stays clean.
-Either way, every load prints `kenn: KENN_REV=<rev> overrides pinned <pin>`
-while the two differ, so a forgotten override shows, including once the pin
-moves past it.
+`.env.local` is read on every load after the shell's environment, so its
+value wins over an exported one, and `unset KENN_REV` does not remove it:
+delete the line instead. Each load that reaches the kenn line with
+`KENN_REV` set prints `kenn: KENN_REV=<rev> overrides pinned <pin>` while
+the two differ, so a forgotten override shows, including once the pin moves
+past it.
 
-**An `.envrc.user` older than this** loads `.env.local` after the kenn line,
-so a `KENN_REV` set there never reaches the fragment, and nothing says so.
-It is never regenerated: move `dotenv_if_exists .env.local` above
-`source_env .envrc.user.kenn` by hand, as `.envrc.user.template` has it.
+**An `.envrc.user` made from an earlier template** may load `.env.local`
+after the kenn line. Then a `KENN_REV` set there never reaches the fragment,
+and no message is printed. Each checkout reads its own
+`.envrcs/.envrc.user` (or whatever a worktree's is linked to), so check each:
+
+```sh
+grep -n -e '^dotenv_if_exists \.env\.local' -e 'source_env \.envrc\.user\.kenn' .envrcs/.envrc.user
+```
+
+The `dotenv_if_exists` line must come first. The auto-create never
+overwrites an existing `.envrc.user`, so either move that line above the
+kenn line by hand, or, in a main checkout, delete the file (keep any edits
+of your own first) and reload to recreate it from the template. An
+`.envrc.user` older than the kenn fragment has no kenn line: add
+`source_env .envrc.user.kenn` below `dotenv_if_exists .env.local`.
 
 A bump is a change to `kenn.rev` alone. The file is watched, so moving it
 rebuilds on the next load.
 
 **If a build fails** — offline, or GitHub unreachable — the fragment keeps
 the previously built toolkit and says so. The layer comes up empty, with a
-`log_error`, only when nothing has been built yet or the pin is empty.
+`log_error`, only when nothing has been built yet, or when there is no
+revision at all (an empty or missing `kenn.rev` and no `KENN_REV`).
 
 **Free by default.** `kenn-io-toolkit-all` adds `kenn-forge` (Elastic-2.0,
 unfree; the flake's own `allowUnfreePredicate` covers it, so switching

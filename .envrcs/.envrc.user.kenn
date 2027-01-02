@@ -16,7 +16,7 @@ kenn_rev="${kenn_rev%%[[:space:]]*}"
 # On every load, not once: an override left in .env.local otherwise holds the
 # checkout off the pin silently, and nothing says so when the pin moves.
 if [ -n "${KENN_REV:-}" ] && [ "$kenn_rev" != "$kenn_pin" ]; then
-    log_status "kenn: KENN_REV=$kenn_rev overrides pinned ${kenn_pin:-(none)}; unset it to build the pin"
+    log_status "kenn: KENN_REV=$kenn_rev overrides pinned ${kenn_pin:-(none)}; to build the pin, delete KENN_REV from .envrcs/.env.local, or unset it if exported"
 fi
 kenn_flake="github:xorq-labs/devcontainer/${kenn_rev}?dir=nix/kenn"
 # Not -all: it adds kenn-forge (unfree, Elastic-2.0), a licensing call rather
