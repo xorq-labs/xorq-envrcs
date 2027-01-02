@@ -12,10 +12,13 @@
 # `direnv stdlib`, so every stdlib function a fragment calls is direnv's own;
 # then watch_file, log_status, log_error, PATH_add and source_env are replaced
 # by recording stand-ins (the first records its arguments in
-# $direnv_root.watch). Without direnv, or with FRAGMENT_TESTS_STUBS=1, has,
-# expand_path and direnv_layout_dir are stubs written from direnv 2.37.1's
-# stdlib for the paths these cases pass. nix is never needed. Needs bash, git,
-# awk and install.
+# $direnv_root.watch). Without direnv, or with FRAGMENT_TESTS_STUBS=1 (any
+# other value uses direnv's), has, expand_path and direnv_layout_dir are stubs
+# written from direnv 2.37.1's stdlib for the paths these cases pass; no case
+# reaches expand_path's absolute-path branch or direnv_layout_dir, so those
+# two stub lines are unexercised. nix is never needed, so .envrc.user.kenn's
+# mkdir -p, which only a real build needs, is unpinned. Needs bash, git, awk
+# and install.
 #
 # Usage: tests/test-fragments.sh   (tests the working tree it sits in)
 set -euo pipefail
@@ -89,7 +92,7 @@ loader='
 '
 # direnv's stdlib, read once; empty means the stubs above.
 fragment_tests_stdlib=
-if [ -z "${FRAGMENT_TESTS_STUBS:-}" ] && command -v direnv >/dev/null; then
+if [ "${FRAGMENT_TESTS_STUBS:-}" != 1 ] && command -v direnv >/dev/null; then
     fragment_tests_stdlib=$(direnv stdlib)
     echo "using $(direnv version | head -1)'s stdlib"
 else
@@ -531,6 +534,16 @@ mkdir -p "$r/.direnv/kenn-toolkit/bin"
 (unset KENN_REV; PATH=$work/nix-fail:$PATH load "$r" .envrc.user.kenn >/dev/null)
 check "kenn: a failed build keeps an earlier one" grep -q '^log_status: kenn: build failed -- using previously built toolkit' "$r.err"
 check "kenn: ... on PATH" grep -qF "PATH_add: $r/.direnv/kenn-toolkit/bin" "$r.err"
+# A link left with no bin/ under it (a store path that lacks one) is no
+# earlier toolkit: the failed build is an error, as on a first build.
+r=$work/n11
+scratch_repo "$r"
+cp "$repo/.envrcs/.envrc.user.kenn" "$r/.envrcs/"
+echo aaa111 >"$r/.envrcs/kenn.rev"
+mkdir -p "$r/.direnv/kenn-toolkit"
+(unset KENN_REV; PATH=$work/nix-fail:$PATH load "$r" .envrc.user.kenn >/dev/null)
+check "kenn: a failed build with a link but no bin/ is an error" grep -q '^log_error: kenn: could not build' "$r.err"
+check "kenn: ... not the earlier-toolkit fallback" eval "! grep -q 'using previously built toolkit' '$r.err'"
 
 # .env.local setting KENN_REV that has not reached the kenn line (an
 # .envrc.user that loads it later, or not at all): the pin builds, and each
@@ -594,6 +607,41 @@ else
     echo "skip kenn: late .env.local cases (no direnv on PATH)"
 fi
 
+r=$work/n3
+kenn_load "$r" 'aaa111 # a comment' aaa111
+check "kenn: KENN_REV equal to the pin is no override" eval "! overrides '$r.err'"
+check "kenn: ... and builds the pin" builds "$r" aaa111
+
+r=$work/n4
+kenn_load "$r" - bbb222
+check "kenn: KENN_REV with no kenn.rev builds it" builds "$r" bbb222
+check "kenn: ... and says there is no pin" \
+    grep -q '^log_status: kenn: KENN_REV=bbb222 overrides pinned (none)' "$r.err"
+
+r=$work/n5
+kenn_load "$r" '' -
+norev_msg='log_error: kenn: no revision -- restore .envrcs/kenn.rev, or set KENN_REV to build unpinned'
+check "kenn: an empty kenn.rev is refused, and says how to recover" grep -qxF "$norev_msg" "$r.err"
+check "kenn: ... before nix runs" test ! -e "$r.nix"
+r=$work/n6
+kenn_load "$r" - -
+check "kenn: no kenn.rev is refused, and says how to recover" grep -qxF "$norev_msg" "$r.err"
+check "kenn: ... before nix runs" test ! -e "$r.nix"
+
+# .envrc.user.template: KENN_REV from .env.local reaches the kenn line only
+# if .env.local loads first; the kata line comes after the kenn line (the
+# kenn layer brings the kata the wrapper runs).
+# Prints nothing for a missing line, so the checks below fail rather than
+# set -e ending the run.
+line_of() { grep -n "$1" "$repo/.envrcs/.envrc.user.template" | head -1 | cut -d: -f1 || true; }
+dotenv_line=$(line_of '^dotenv_if_exists \.env\.local$')
+kenn_line=$(line_of '^# source_env \.envrc\.user\.kenn$')
+kata_line=$(line_of '^# source_env \.envrc\.kata$')
+check "user template: loads .env.local before the kenn line" \
+    test -n "$dotenv_line" -a -n "$kenn_line" -a "${dotenv_line:-0}" -lt "${kenn_line:-0}"
+check "user template: ... and the kata line after the kenn line" \
+    test -n "$kata_line" -a "${kenn_line:-0}" -lt "${kata_line:-0}"
+
 # --- .envrc.kata ---
 
 # Each case starts with both tokens ambient, as a global shell or a secrets
@@ -641,6 +689,16 @@ check "kata: ... drops KATA_ALLOW_INSECURE and sets KATA_TRUST_PRIVATE_NETWORK" 
 check "kata: ... wraps kata with the server baked in and both token names mapped" \
     test "$(cat "$r.wrap")" = "$(printf '%s\n' --set KATA_SERVER=http://100.64.0.1:7777 \
         --set KATA_TRUST_PRIVATE_NETWORK=1 kata .env.secrets.kata.sops-encrypted \
+        KATA_AUTH_TOKEN=KATA_TEAM_TOKEN KATA_TEAM_TOKEN)"
+check "kata: ... and reports no error" no_errors "$r.err"
+
+# kata_team_bundle, set before the fragment (in .envrc.secrets, say), is the
+# bundle sops_wrap is given in place of the default.
+r=$work/q4
+kata_load "$r" http://100.64.0.1:7777 'kata_team_bundle=.env.secrets.other.sops-encrypted; sops_wrap() { printf "%s\n" "$@" >"$direnv_root.wrap"; }'
+check "kata: kata_team_bundle names the bundle sops_wrap is given" \
+    test "$(cat "$r.wrap")" = "$(printf '%s\n' --set KATA_SERVER=http://100.64.0.1:7777 \
+        --set KATA_TRUST_PRIVATE_NETWORK=1 kata .env.secrets.other.sops-encrypted \
         KATA_AUTH_TOKEN=KATA_TEAM_TOKEN KATA_TEAM_TOKEN)"
 check "kata: ... and reports no error" no_errors "$r.err"
 

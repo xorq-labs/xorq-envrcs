@@ -26,8 +26,8 @@ direnv configuration split into composable fragments, sourced from the root `.en
 
 The root also tracks `.gitignore.template`, which generates the repo's
 `.gitignore` (see below), `tests/test-fragments.sh`, which tests
-`.envrc.gitignore`, `.envrc.from-template` and the `direnv dotenv` step of
-`use_sops`, `tests/test-sops-exec.sh`, which tests `sops-exec`, and
+`.envrc.gitignore`, `.envrc.from-template`, the `direnv dotenv` step of
+`use_sops`, `.envrc.user.kenn` and `.envrc.kata`, `tests/test-sops-exec.sh`, which tests `sops-exec`, and
 `tests/test-sops-dotenv-check.sh`, which tests `sops-dotenv-check`.
 
 ## Untracked (local / secret)

@@ -8,7 +8,7 @@ files from their tracked templates, then the secrets and user layers. A
 fresh clone needs only `direnv allow`. `tests/test-fragments.sh` tests the
 first two, the `direnv dotenv` step of `use_sops`, `.envrc.user.kenn` with a
 stand-in `nix`, and `.envrc.kata` with a stand-in or refusing `sops_wrap`; with
-`direnv` on PATH it loads each fragment over direnv's own stdlib. `tests/test-sops-exec.sh` tests the per-call secrets wrapper,
+`direnv` on PATH, and unless `FRAGMENT_TESTS_STUBS=1`, it loads each fragment over direnv's own stdlib. `tests/test-sops-exec.sh` tests the per-call secrets wrapper,
 `.envrcs/sops-exec`; `tests/test-sops-dotenv-check.sh` tests
 `.envrcs/sops-dotenv-check`.
 
