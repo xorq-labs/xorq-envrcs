@@ -689,8 +689,9 @@ past it.
 
 **An `.envrc.user` made from an earlier template** may load `.env.local`
 after the kenn line. Then a `KENN_REV` set there never reaches the fragment
-and the pin builds. When direnv's dotenv reads a non-empty `KENN_REV` from
-the file, each load also prints `kenn: .envrcs/.env.local sets KENN_REV=<rev>,
+and the pin builds, unless `KENN_REV` is also exported, which then builds
+instead. When it is not exported and direnv's dotenv reads a non-empty
+`KENN_REV` from the file, each load also prints `kenn: .envrcs/.env.local sets KENN_REV=<rev>,
 but it had not been loaded when this line ran`. Each checkout reads its own
 `.envrcs/.envrc.user` (or whatever a worktree's is linked to); to check one
 before it loads:

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests .envrcs/.envrc.gitignore and .envrcs/.envrc.from-template, the
 # direnv dotenv step of .envrcs/.envrc.sops's use_sops, .envrcs/.envrc.user.kenn
-# with a stand-in nix, and .envrcs/.envrc.kata's refusals, in scratch git repos.
+# with a stand-in nix, and .envrcs/.envrc.kata with a refusing or a recording
+# sops_wrap, in scratch git repos.
 #
 # Each fragment case loads it through a source_env that pushd's into .envrcs/
 # as direnv's does, so a path missing its $direnv_root prefix fails here as
@@ -584,7 +585,8 @@ if command -v direnv >/dev/null; then
     done
     # Each is one dotenv reads as empty or unset, or rejects (rc 1).
     for v in 'KENN_REV=' '# KENN_REV=bbb222' 'KENN_REV=""' "KENN_REV=''" 'KENN_REV= # empty' \
-        'OTHER_KENN_REV=bbb222' 'KENN_REV=$NOPE' $'KENN_REV=bbb222\nKENN_REV=' $'KENN_REV=bbb222\nexport SOMETHING'; do
+        'OTHER_KENN_REV=bbb222' 'KENN_REV=$NOPE' $'KENN_REV=bbb222\nKENN_REV=' $'KENN_REV=bbb222\nexport SOMETHING' \
+        'KENN_REV=" bbb222"'; do
         i=$((i + 1)); r=$work/e$i
         kenn_late "$r" "$v" -
         check "kenn: .env.local [${v//$'\n'/|}] is not reported" eval "! late '$r.err'"
@@ -594,6 +596,24 @@ if command -v direnv >/dev/null; then
     kenn_late "$r" 'KENN_REV=ccc333' -
     check "kenn: ... the message names the value .env.local sets" \
         grep -q '^log_status: kenn: .envrcs/.env.local sets KENN_REV=ccc333, but' "$r.err"
+    r=$work/e-first
+    kenn_late "$r" 'KENN_REV="ccc333 ddd444"' -
+    check "kenn: ... the message names the first token of the value, as the kenn line reads it" \
+        grep -q '^log_status: kenn: .envrcs/.env.local sets KENN_REV=ccc333, but' "$r.err"
+    # direnv reachable only through $direnv, which direnv's stdlib sets to its
+    # absolute path, as when an .envrc runs with direnv's directory off PATH.
+    nodirenv=$work/nodirenv-bin
+    mkdir "$nodirenv"
+    for t in bash cat grep dirname mkdir; do ln -s "$(command -v "$t")" "$nodirenv/$t"; done
+    r=$work/e-dollar
+    scratch_repo "$r"
+    cp "$repo/.envrcs/.envrc.user.kenn" "$r/.envrcs/"
+    echo aaa111 >"$r/.envrcs/kenn.rev"
+    echo KENN_REV=bbb222 >"$r/.envrcs/.env.local"
+    direnv_bin=$(command -v direnv)
+    (unset KENN_REV; direnv=$direnv_bin PATH=$work/nix-ok:$nodirenv load "$r" .envrc.user.kenn >/dev/null)
+    check "kenn: with direnv off PATH, the late check runs \$direnv" late "$r.err"
+    check "kenn: ... (that PATH has no direnv)" eval "! PATH='$work/nix-ok:$nodirenv' command -v direnv >/dev/null"
     r=$work/e-none
     kenn_late "$r" - -
     check "kenn: no .env.local is not reported" eval "! late '$r.err'"

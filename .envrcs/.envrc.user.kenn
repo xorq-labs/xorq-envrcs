@@ -26,12 +26,14 @@ if [ -n "${KENN_REV:-}" ] && [ "$kenn_rev" != "$kenn_pin" ]; then
 # .env.local sets a value that has not reached this line: the .envrc.user
 # that sourced this loads .env.local after it, or not at all. direnv's own
 # dotenv parse says what the file sets, so every spelling direnv accepts
-# counts, and a file it rejects, or a value that ends up empty, does not.
+# counts, and a file it rejects does not. Of the value, the text before the
+# first whitespace counts, as on the kenn line below: one that is empty by
+# then is no override there, so it is not reported here.
 # Silent when the file cannot be read or direnv cannot be run; a .envrc.user
 # that loads .env.local reports an unreadable one itself.
 elif [ -z "${KENN_REV:-}" ] && grep -qs KENN_REV "$direnv_root/.envrcs/.env.local" &&
     kenn_late=$(eval "$("${direnv:-direnv}" dotenv bash "$direnv_root/.envrcs/.env.local" 2>/dev/null)" &&
-        printf '%s' "${KENN_REV:-}") && [ -n "$kenn_late" ]; then
+        printf '%s' "${KENN_REV:-}") && kenn_late="${kenn_late%%[[:space:]]*}" && [ -n "$kenn_late" ]; then
     log_status "kenn: .envrcs/.env.local sets KENN_REV=$kenn_late, but it had not been loaded when this line ran, so the pin builds; in .envrcs/.envrc.user, put dotenv_if_exists .env.local above source_env .envrc.user.kenn (.envrcs/README.md, \"kenn\")"
 fi
 kenn_flake="github:xorq-labs/devcontainer/${kenn_rev}?dir=nix/kenn"
