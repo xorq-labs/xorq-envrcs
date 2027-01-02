@@ -41,13 +41,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Needs no kenn file, so it runs whether or not nix/kenn exists yet.
+      # Needs no kenn file: it reads only this workflow and the scripts it calls.
       - name: Trigger paths cover the inputs
         run: bash tests/test-kenn-ci-trigger-paths.sh
 
-      # This file is its own trigger path, so a tree that lost the kenn inputs
-      # still runs it. Any of the three missing fails, all three included: a
-      # tree without them must not pass having verified nothing.
+      # Any of the three missing fails, all three included: a tree without them
+      # must not pass having verified nothing. (A deletion changes a listed
+      # path, so it triggers this workflow.)
       - name: kenn inputs present
         run: |
           missing=()
