@@ -8,11 +8,14 @@
 # it would under direnv. It runs the fragment in direnv's default mode, not
 # strict_env, so a failing command inside it reaches the case's checks
 # rather than ending the run; the strict_env cases at the end load under
-# strict_env as well. watch_file, log_status, log_error, PATH_add and has are
-# stubs (the first records its arguments in $direnv_root.watch), and so are
-# expand_path and direnv_layout_dir, as direnv 2.37.1's stdlib defines them
-# for the paths these cases pass; direnv and nix themselves are not needed.
-# Needs bash, git, awk and install.
+# strict_env as well. With direnv on PATH, each load first evaluates
+# `direnv stdlib`, so every stdlib function a fragment calls is direnv's own;
+# then watch_file, log_status, log_error, PATH_add and source_env are replaced
+# by recording stand-ins (the first records its arguments in
+# $direnv_root.watch). Without direnv, or with FRAGMENT_TESTS_STUBS=1, has,
+# expand_path and direnv_layout_dir are stubs written from direnv 2.37.1's
+# stdlib for the paths these cases pass. nix is never needed. Needs bash, git,
+# awk and install.
 #
 # Usage: tests/test-fragments.sh   (tests the working tree it sits in)
 set -euo pipefail
@@ -52,6 +55,17 @@ scratch_repo() {
 # subshells included, so a subshell's strict mode would test nothing.
 # shellcheck disable=SC2016 # the script is for the inner bash to expand
 loader='
+    if [ -n "$fragment_tests_stdlib" ]; then
+        eval "$fragment_tests_stdlib"
+    else
+        has() { type "$1" >/dev/null 2>&1; }
+        # expand_path PATH [REL_TO] is realpath.absolute against REL_TO, else
+        # $PWD; no case here passes a path with . or .. segments.
+        expand_path() {
+            case $1 in /*) echo "$1" ;; *) echo "${2:-$PWD}/$1" ;; esac
+        }
+        direnv_layout_dir() { echo "${direnv_layout_dir:-$PWD/.direnv}"; }
+    fi
     case $3 in
     strict) set -euo pipefail ;;
     *) set +eu +o pipefail ;;
@@ -61,13 +75,6 @@ loader='
     log_status() { echo "log_status: $*" >&2; }
     log_error() { echo "log_error: $*" >&2; }
     PATH_add() { echo "PATH_add: $*" >&2; }
-    has() { type "$1" >/dev/null 2>&1; }
-    # `direnv stdlib`: expand_path PATH [REL_TO] is realpath.absolute against
-    # REL_TO, else $PWD; no case here passes a path with . or .. segments.
-    expand_path() {
-        case $1 in /*) echo "$1" ;; *) echo "${2:-$PWD}/$1" ;; esac
-    }
-    direnv_layout_dir() { echo "${direnv_layout_dir:-$PWD/.direnv}"; }
     source_env() {
         pushd "$(dirname "$1")" >/dev/null
         . "./${1##*/}"
@@ -79,6 +86,15 @@ loader='
         [ -z "${!v+set}" ] || echo "$v"
     done
 '
+# direnv's stdlib, read once; empty means the stubs above.
+fragment_tests_stdlib=
+if [ -z "${FRAGMENT_TESTS_STUBS:-}" ] && command -v direnv >/dev/null; then
+    fragment_tests_stdlib=$(direnv stdlib)
+    echo "using $(direnv version | head -1)'s stdlib"
+else
+    echo "direnv not used: stdlib stubs"
+fi
+export fragment_tests_stdlib
 load() {
     bash -c "$loader" load "$1" "$2" "${3:-}" 2>"$1.err"
 }
@@ -512,6 +528,44 @@ mkdir -p "$r/.direnv/kenn-toolkit/bin"
 (unset KENN_REV; PATH=$work/nix-fail:$PATH load "$r" .envrc.user.kenn >/dev/null)
 check "kenn: a failed build keeps an earlier one" grep -q '^log_status: kenn: build failed -- using previously built toolkit' "$r.err"
 check "kenn: ... on PATH" grep -qF "PATH_add: $r/.direnv/kenn-toolkit/bin" "$r.err"
+
+# .env.local setting KENN_REV that has not reached the kenn line (an
+# .envrc.user that loads it later): the pin builds, and each load says why.
+# $2 is .env.local's content; $3 KENN_REV as in kenn_load.
+late() { grep -q '^log_status: kenn: .envrcs/.env.local sets KENN_REV, but it was not loaded before this line' "$1"; }
+kenn_late() {
+    scratch_repo "$1"
+    cp "$repo/.envrcs/.envrc.user.kenn" "$1/.envrcs/"
+    echo aaa111 >"$1/.envrcs/kenn.rev"
+    printf '%s\n' "$2" >"$1/.envrcs/.env.local"
+    if [ "$3" = - ]; then
+        (unset KENN_REV; PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null)
+    else
+        KENN_REV=$3 PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null
+    fi
+}
+i=0
+for v in 'KENN_REV=bbb222' 'export KENN_REV=bbb222' 'KENN_REV="bbb222"' "KENN_REV='bbb222'" '  KENN_REV= bbb222'; do
+    i=$((i + 1)); r=$work/e$i
+    kenn_late "$r" "$v" -
+    check "kenn: .env.local line [$v] not yet loaded is reported" late "$r.err"
+    check "kenn: ... and the pin builds" builds "$r" aaa111
+done
+for v in 'KENN_REV=' '# KENN_REV=bbb222' 'KENN_REV=""' "KENN_REV=''" 'KENN_REV= # empty' 'OTHER_KENN_REV=bbb222'; do
+    i=$((i + 1)); r=$work/e$i
+    kenn_late "$r" "$v" -
+    check "kenn: .env.local line [$v] is not reported" eval "! late '$r.err'"
+done
+# Loaded before the kenn line: the override is in the environment, so only
+# the override line shows.
+r=$work/e0
+kenn_late "$r" 'KENN_REV=bbb222' bbb222
+check "kenn: .env.local's KENN_REV that reached the kenn line is not reported late" eval "! late '$r.err'"
+check "kenn: ... and is an override" overrides "$r.err"
+r=$work/e00
+kenn_late "$r" 'KENN_REV=aaa111' aaa111
+check "kenn: .env.local's KENN_REV equal to the pin, loaded first, is neither late nor an override" \
+    eval "! late '$r.err' && ! overrides '$r.err'"
 
 r=$work/n3
 kenn_load "$r" 'aaa111 # a comment' aaa111

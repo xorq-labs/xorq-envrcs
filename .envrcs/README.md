@@ -689,8 +689,10 @@ past it.
 
 **An `.envrc.user` made from an earlier template** may load `.env.local`
 after the kenn line. Then a `KENN_REV` set there never reaches the fragment,
-and no message is printed. Each checkout reads its own
-`.envrcs/.envrc.user` (or whatever a worktree's is linked to), so check each:
+the pin builds, and each load prints `kenn: .envrcs/.env.local sets KENN_REV,
+but it was not loaded before this line`. Each checkout reads its own
+`.envrcs/.envrc.user` (or whatever a worktree's is linked to); to check one
+before it loads:
 
 ```sh
 grep -n -e '^dotenv_if_exists \.env\.local' -e 'source_env \.envrc\.user\.kenn' .envrcs/.envrc.user
