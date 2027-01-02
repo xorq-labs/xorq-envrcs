@@ -21,9 +21,6 @@ on:
       - bin/bump-kenn
       - tests/test-bump-kenn.sh
       - tests/test-kenn-ci-trigger-paths.sh
-      # Read by tests/test-bump-kenn.sh when it sources the fragment.
-      - .envrcs/.envrc.user.kenn
-      - .envrcs/.envrc.user.template
       - .github/workflows/kenn.yml
   pull_request:
     paths:
@@ -31,9 +28,6 @@ on:
       - bin/bump-kenn
       - tests/test-bump-kenn.sh
       - tests/test-kenn-ci-trigger-paths.sh
-      # Read by tests/test-bump-kenn.sh when it sources the fragment.
-      - .envrcs/.envrc.user.kenn
-      - .envrcs/.envrc.user.template
       - .github/workflows/kenn.yml
 
 permissions:
@@ -52,7 +46,9 @@ jobs:
 
       # This file is its own trigger path, so the PR adding it runs before
       # nix/kenn is in the tree. All three inputs absent: say so and verify
-      # nothing. Some present and some absent: fail.
+      # nothing. Some present and some absent: fail. Once nix/kenn is on main
+      # the all-absent case should fail too, or a tree that lost all three
+      # passes with a notice.
       - name: kenn inputs present
         id: inputs
         run: |
@@ -72,12 +68,10 @@ jobs:
           fi
 
       # The runner image's python3 is all update.py needs: it imports only the
-      # standard library. The token lifts the API's unauthenticated rate limit;
-      # update.py sends it to api.github.com only.
+      # standard library. No token: --verify fetches only release assets from
+      # github.com and makes no API call, the one place update.py sends one.
       - name: bump-kenn --verify
         if: steps.inputs.outputs.present == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: bin/bump-kenn --verify
 
       - name: kenn tests

@@ -10,7 +10,7 @@
 #      from `dirname ... /..` (the root), or `$(dirname ...)/<path>`;
 #   3. the workflow file itself, which holds the commands.
 # And push's paths must equal pull_request's, so a change is checked before
-# merge and not only after it.
+# merge and not only after it, and no entry may be a `!` exclusion.
 #
 # Limits: (2) sees only those two spellings, so a path built another way (a
 # loop over names, `cd` then a relative path) is not expected, and it does not
@@ -21,10 +21,13 @@
 # Mutation pair (ADR-0005 §2 in xorq-labs/devcontainer; runs of 2027-01-02):
 #   FORM-ONLY: swap `nix/kenn/**` and `bin/bump-kenn` in BOTH lists, add a
 #   comment line between them, and fold the guard's `run:` into `run: >-` on
-#   the next line: green, 9 passed, unchanged.
+#   the next line: green, 10 passed, unchanged.
 #   SEMANTIC, in a form this suite does not write: comment out
-#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 8 passed,
+#   `- bin/bump-kenn` in both lists (`# - bin/bump-kenn`): red, 9 passed,
 #   1 failed, on "bin/bump-kenn is a trigger path".
+#   The exclusion refusal: `- '!nix/kenn/sources.json'` after `- bin/bump-kenn`
+#   in both lists is red on "no paths entry is an exclusion"; the suite without
+#   that check stayed green, 9 passed, on the same edit.
 #
 # Needs bash, awk, grep, sed and GNU realpath. Usage: tests/test-kenn-ci-trigger-paths.sh
 set -euo pipefail
@@ -101,6 +104,17 @@ if [ "$(printf '%s\n' "${push_paths[@]}")" = "$(printf '%s\n' "${pr_paths[@]}")"
 else
     fail "push and pull_request trigger on the same paths" \
         "a path only on push is first checked after it merges"
+fi
+
+# An exclusion is refused outright. `covered` checks a directory as one file
+# inside it, so `'!nix/kenn/sources.json'` under `nix/kenn/**` would leave the
+# directory reported covered while a change to that file runs nothing.
+excl=$(printf '%s\n' "${push_paths[@]}" "${pr_paths[@]}" | grep '^!' || true)
+if [ -z "$excl" ]; then
+    pass "no paths entry is an exclusion"
+else
+    fail "no paths entry is an exclusion" "found: $(echo "$excl" | sort -u | tr '\n' ' ')" \
+        "this suite cannot tell which inputs an exclusion drops; list the kept paths instead"
 fi
 
 # (1) Bare words containing a `/`, after stripping quotes, that are not a

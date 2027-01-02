@@ -57,7 +57,9 @@ release pin in `nix/kenn` from upstream's published checksum manifests, and
 `tests/test-bump-kenn.sh`, on pull requests and on pushes to main that change
 a path it lists. It also runs `tests/test-kenn-ci-trigger-paths.sh`, which
 derives what those commands read and fails on any of it the paths miss; its
-header says which spellings it can see.
+header says which spellings it can see. While `nix/kenn`, `bin/bump-kenn` and
+`tests/test-bump-kenn.sh` are all absent from the tree, the workflow runs only
+that suite and reports that nothing was verified.
 
 Unguarded, by decision: there is no scheduled run. Upstream kenn-io has
 replaced assets on releases it had already published, and nothing here
