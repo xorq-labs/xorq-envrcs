@@ -29,9 +29,9 @@
 # covered: the suite goes red and blames the paths. The exclusion check does
 # not depend on that reading: it takes every `- ` item line in the file. A
 # flow list hides its items from it, and fails "both paths lists were found"
-# instead. On the run-step side, (1) reads every slash word as a repo path,
-# so one that is not a file (`application/json`, `repos/owner/x`) fails
-# "<word> is a trigger path" too.
+# instead. On the run-step side, (1) takes a word that is not a file but
+# looks like a relative path (`application/json`, `repos/owner/x`) for a repo
+# path, and fails "<word> is a trigger path".
 #
 # Mutation pair (ADR-0005 §2 in xorq-labs/devcontainer; runs of 2027-01-02):
 #   FORM-ONLY: swap `nix/kenn/**` and `bin/bump-kenn` in BOTH lists, add a
