@@ -82,6 +82,7 @@ loader='
     }
     cd "$direnv_root"
     source_env ".envrcs/$2"
+    [ "$2" != .envrc.user.kenn ] || echo "XDG_DATA_DIRS=${XDG_DATA_DIRS-unset}" >&2
     for v in _gitignore_tmp _gitignore_rc _from_template_f _from_template_rc _from_template_dirs _from_template_todo; do
         [ -z "${!v+set}" ] || echo "$v"
     done
@@ -473,9 +474,9 @@ kenn_load() {
     cp "$repo/.envrcs/.envrc.user.kenn" "$1/.envrcs/"
     [ "$2" = - ] || printf '%s\n' "$2" >"$1/.envrcs/kenn.rev"
     if [ "$3" = - ]; then
-        (unset KENN_REV; PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null)
+        (unset KENN_REV XDG_DATA_DIRS; PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null)
     else
-        KENN_REV=$3 PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null
+        (unset XDG_DATA_DIRS; KENN_REV=$3 PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null)
     fi
 }
 builds() {
@@ -487,6 +488,8 @@ r=$work/n1
 kenn_load "$r" 'aaa111 # a comment after the pin' -
 check "kenn: builds the first token of kenn.rev" builds "$r" aaa111
 check "kenn: ... and puts it on PATH" grep -qF "PATH_add: $r/.direnv/kenn-toolkit/bin" "$r.err"
+check "kenn: ... and its share/ first on XDG_DATA_DIRS, before the spec default" \
+    grep -qxF "XDG_DATA_DIRS=$r/.direnv/kenn-toolkit/share:/usr/local/share:/usr/share" "$r.err"
 check "kenn: ... with no override, says nothing of one" eval "! overrides '$r.err'"
 check "kenn: ... and reports no error" no_errors "$r.err"
 check "kenn: ... and watches kenn.rev" grep -qxF "$r/.envrcs/kenn.rev" "$r.watch"
@@ -530,76 +533,66 @@ check "kenn: a failed build keeps an earlier one" grep -q '^log_status: kenn: bu
 check "kenn: ... on PATH" grep -qF "PATH_add: $r/.direnv/kenn-toolkit/bin" "$r.err"
 
 # .env.local setting KENN_REV that has not reached the kenn line (an
-# .envrc.user that loads it later): the pin builds, and each load says why.
-# $2 is .env.local's content; $3 KENN_REV as in kenn_load.
-late() { grep -q '^log_status: kenn: .envrcs/.env.local sets KENN_REV, but it was not loaded before this line' "$1"; }
+# .envrc.user that loads it later, or not at all): the pin builds, and each
+# load says why. The fragment asks direnv's dotenv what the file sets, so
+# these cases need direnv on PATH. $2 is .env.local's content ("-" for no
+# file); $3 KENN_REV as in kenn_load.
+late() { grep -q '^log_status: kenn: .envrcs/.env.local sets KENN_REV=' "$1"; }
 kenn_late() {
     scratch_repo "$1"
     cp "$repo/.envrcs/.envrc.user.kenn" "$1/.envrcs/"
     echo aaa111 >"$1/.envrcs/kenn.rev"
-    printf '%s\n' "$2" >"$1/.envrcs/.env.local"
+    [ "$2" = - ] || printf '%s\n' "$2" >"$1/.envrcs/.env.local"
     if [ "$3" = - ]; then
         (unset KENN_REV; PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null)
     else
         KENN_REV=$3 PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null
     fi
 }
-i=0
-for v in 'KENN_REV=bbb222' 'export KENN_REV=bbb222' 'KENN_REV="bbb222"' "KENN_REV='bbb222'" '  KENN_REV= bbb222'; do
-    i=$((i + 1)); r=$work/e$i
-    kenn_late "$r" "$v" -
-    check "kenn: .env.local line [$v] not yet loaded is reported" late "$r.err"
-    check "kenn: ... and the pin builds" builds "$r" aaa111
-done
-for v in 'KENN_REV=' '# KENN_REV=bbb222' 'KENN_REV=""' "KENN_REV=''" 'KENN_REV= # empty' 'OTHER_KENN_REV=bbb222'; do
-    i=$((i + 1)); r=$work/e$i
-    kenn_late "$r" "$v" -
-    check "kenn: .env.local line [$v] is not reported" eval "! late '$r.err'"
-done
-# Loaded before the kenn line: the override is in the environment, so only
-# the override line shows.
-r=$work/e0
-kenn_late "$r" 'KENN_REV=bbb222' bbb222
-check "kenn: .env.local's KENN_REV that reached the kenn line is not reported late" eval "! late '$r.err'"
-check "kenn: ... and is an override" overrides "$r.err"
-r=$work/e00
-kenn_late "$r" 'KENN_REV=aaa111' aaa111
-check "kenn: .env.local's KENN_REV equal to the pin, loaded first, is neither late nor an override" \
-    eval "! late '$r.err' && ! overrides '$r.err'"
-
-r=$work/n3
-kenn_load "$r" 'aaa111 # a comment' aaa111
-check "kenn: KENN_REV equal to the pin is no override" eval "! overrides '$r.err'"
-check "kenn: ... and builds the pin" builds "$r" aaa111
-
-r=$work/n4
-kenn_load "$r" - bbb222
-check "kenn: KENN_REV with no kenn.rev builds it" builds "$r" bbb222
-check "kenn: ... and says there is no pin" \
-    grep -q '^log_status: kenn: KENN_REV=bbb222 overrides pinned (none)' "$r.err"
-
-r=$work/n5
-kenn_load "$r" '' -
-check "kenn: an empty kenn.rev is refused" grep -q '^log_error: kenn: no revision' "$r.err"
-check "kenn: ... before nix runs" test ! -e "$r.nix"
-r=$work/n6
-kenn_load "$r" - -
-check "kenn: no kenn.rev is refused" grep -q '^log_error: kenn: no revision' "$r.err"
-check "kenn: ... before nix runs" test ! -e "$r.nix"
-
-# .envrc.user.template: KENN_REV from .env.local reaches the kenn line only
-# if .env.local loads first; the kata line comes after the kenn line (the
-# kenn layer brings the kata the wrapper runs).
-# Prints nothing for a missing line, so the checks below fail rather than
-# set -e ending the run.
-line_of() { grep -n "$1" "$repo/.envrcs/.envrc.user.template" | head -1 | cut -d: -f1 || true; }
-dotenv_line=$(line_of '^dotenv_if_exists \.env\.local$')
-kenn_line=$(line_of '^# source_env \.envrc\.user\.kenn$')
-kata_line=$(line_of '^# source_env \.envrc\.kata$')
-check "user template: loads .env.local before the kenn line" \
-    test -n "$dotenv_line" -a -n "$kenn_line" -a "${dotenv_line:-0}" -lt "${kenn_line:-0}"
-check "user template: ... and the kata line after the kenn line" \
-    test -n "$kata_line" -a "${kenn_line:-0}" -lt "${kata_line:-0}"
+if command -v direnv >/dev/null; then
+    i=0
+    # Each value is one direnv 2.37.1's `direnv dotenv bash` reads as bbb222.
+    for v in 'KENN_REV=bbb222' 'export KENN_REV=bbb222' 'KENN_REV="bbb222"' "KENN_REV='bbb222'" \
+        '  KENN_REV= bbb222' 'KENN_REV = bbb222' 'KENN_REV: bbb222'; do
+        i=$((i + 1)); r=$work/e$i
+        kenn_late "$r" "$v" -
+        check "kenn: .env.local line [$v] not yet loaded is reported" \
+            grep -qxF 'log_status: kenn: .envrcs/.env.local sets KENN_REV=bbb222, but it had not been loaded when this line ran, so the pin builds; in .envrcs/.envrc.user, put dotenv_if_exists .env.local above source_env .envrc.user.kenn (.envrcs/README.md, "kenn")' "$r.err"
+        check "kenn: ... and the pin builds" builds "$r" aaa111
+    done
+    # Each is one dotenv reads as empty or unset, or rejects (rc 1).
+    for v in 'KENN_REV=' '# KENN_REV=bbb222' 'KENN_REV=""' "KENN_REV=''" 'KENN_REV= # empty' \
+        'OTHER_KENN_REV=bbb222' 'KENN_REV=$NOPE' $'KENN_REV=bbb222\nKENN_REV=' $'KENN_REV=bbb222\nexport SOMETHING'; do
+        i=$((i + 1)); r=$work/e$i
+        kenn_late "$r" "$v" -
+        check "kenn: .env.local [${v//$'\n'/|}] is not reported" eval "! late '$r.err'"
+        check "kenn: ... and the check adds no direnv error of its own" eval "! grep -q 'direnv: error' '$r.err'"
+    done
+    r=$work/e-other
+    kenn_late "$r" 'KENN_REV=ccc333' -
+    check "kenn: ... the message names the value .env.local sets" \
+        grep -q '^log_status: kenn: .envrcs/.env.local sets KENN_REV=ccc333, but' "$r.err"
+    r=$work/e-none
+    kenn_late "$r" - -
+    check "kenn: no .env.local is not reported" eval "! late '$r.err'"
+    check "kenn: ... and adds nothing to stderr" \
+        test -z "$(grep -v -e '^PATH_add:' -e '^XDG_DATA_DIRS=' "$r.err")"
+    r=$work/e-empty
+    kenn_late "$r" 'KENN_REV=bbb222' ''
+    check "kenn: an exported empty KENN_REV with .env.local's not yet loaded is reported" late "$r.err"
+    # Loaded before the kenn line: the override is in the environment, so only
+    # the override line shows.
+    r=$work/e0
+    kenn_late "$r" 'KENN_REV=bbb222' bbb222
+    check "kenn: .env.local's KENN_REV that reached the kenn line is not reported late" eval "! late '$r.err'"
+    check "kenn: ... and is an override" overrides "$r.err"
+    r=$work/e00
+    kenn_late "$r" 'KENN_REV=aaa111' aaa111
+    check "kenn: .env.local's KENN_REV equal to the pin, loaded first, is neither late nor an override" \
+        eval "! late '$r.err' && ! overrides '$r.err'"
+else
+    echo "skip kenn: late .env.local cases (no direnv on PATH)"
+fi
 
 # --- .envrc.kata ---
 

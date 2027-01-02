@@ -49,5 +49,5 @@ run `bash tests/test-fragments.sh`, `bash tests/test-sops-exec.sh` and
 `bash tests/test-sops-dotenv-check.sh` on the head with main merged in. A
 pass says nothing about `.envrc` or the uv, flake and nix-config fragments;
 nothing about a real `nix` build or a real wrapped kata call; and nothing
-about `.envrc.sops` beyond the `direnv dotenv` step of `use_sops` and the
-refusals `.envrc.kata` reaches.
+about `.envrc.sops` beyond the `direnv dotenv` step of `use_sops` and
+`sops_wrap`'s missing-bundle refusal, which `.envrc.kata` reaches.

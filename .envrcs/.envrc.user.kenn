@@ -24,12 +24,15 @@ kenn_rev="${kenn_rev%%[[:space:]]*}"
 if [ -n "${KENN_REV:-}" ] && [ "$kenn_rev" != "$kenn_pin" ]; then
     log_status "kenn: KENN_REV=$kenn_rev overrides pinned ${kenn_pin:-(none)}; to build the pin, delete KENN_REV from .envrcs/.env.local, or unset it if exported"
 # .env.local sets a value that has not reached this line: the .envrc.user
-# that sourced this loads .env.local after it, or not at all. Matches a value
-# that is not empty, bare or quoted, with or without an `export ` prefix.
-elif [ -z "${KENN_REV:-}" ] &&
-    grep -Eq '^[[:space:]]*(export[[:space:]]+)?KENN_REV=[[:space:]]*([^[:space:]#"'"'"']|"[^"]|'"'"'[^'"'"'])' \
-        "$direnv_root/.envrcs/.env.local" 2>/dev/null; then
-    log_status "kenn: .envrcs/.env.local sets KENN_REV, but it was not loaded before this line, so the pin builds; move dotenv_if_exists .env.local above source_env .envrc.user.kenn in .envrcs/.envrc.user (.envrcs/README.md, \"kenn\")"
+# that sourced this loads .env.local after it, or not at all. direnv's own
+# dotenv parse says what the file sets, so every spelling direnv accepts
+# counts, and a file it rejects, or a value that ends up empty, does not.
+# Silent when the file cannot be read or direnv cannot be run; a .envrc.user
+# that loads .env.local reports an unreadable one itself.
+elif [ -z "${KENN_REV:-}" ] && grep -qs KENN_REV "$direnv_root/.envrcs/.env.local" &&
+    kenn_late=$(eval "$("${direnv:-direnv}" dotenv bash "$direnv_root/.envrcs/.env.local" 2>/dev/null)" &&
+        printf '%s' "${KENN_REV:-}") && [ -n "$kenn_late" ]; then
+    log_status "kenn: .envrcs/.env.local sets KENN_REV=$kenn_late, but it had not been loaded when this line ran, so the pin builds; in .envrcs/.envrc.user, put dotenv_if_exists .env.local above source_env .envrc.user.kenn (.envrcs/README.md, \"kenn\")"
 fi
 kenn_flake="github:xorq-labs/devcontainer/${kenn_rev}?dir=nix/kenn"
 # Not -all: it adds kenn-forge (unfree, Elastic-2.0), a licensing call rather

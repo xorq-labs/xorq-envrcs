@@ -688,30 +688,35 @@ the two differ, so a forgotten override shows, including once the pin moves
 past it.
 
 **An `.envrc.user` made from an earlier template** may load `.env.local`
-after the kenn line. Then a `KENN_REV` set there never reaches the fragment,
-the pin builds, and each load prints `kenn: .envrcs/.env.local sets KENN_REV,
-but it was not loaded before this line`. Each checkout reads its own
+after the kenn line. Then a `KENN_REV` set there never reaches the fragment
+and the pin builds. When direnv's dotenv reads a non-empty `KENN_REV` from
+the file, each load also prints `kenn: .envrcs/.env.local sets KENN_REV=<rev>,
+but it had not been loaded when this line ran`. Each checkout reads its own
 `.envrcs/.envrc.user` (or whatever a worktree's is linked to); to check one
 before it loads:
 
 ```sh
-grep -n -e '^dotenv_if_exists \.env\.local' -e 'source_env \.envrc\.user\.kenn' .envrcs/.envrc.user
+grep -n -e 'dotenv_if_exists' -e 'envrc\.user\.kenn' .envrcs/.envrc.user
 ```
 
 The `dotenv_if_exists` line must come first. The auto-create never
 overwrites an existing `.envrc.user`, so either move that line above the
 kenn line by hand, or, in a main checkout, delete the file (keep any edits
-of your own first) and reload to recreate it from the template. An
+of your own first) and reload to recreate it from the template, then
+uncomment its kenn line, which the template ships commented. An
 `.envrc.user` older than the kenn fragment has no kenn line: add
-`source_env .envrc.user.kenn` below `dotenv_if_exists .env.local`.
+`source_env .envrc.user.kenn` below the `dotenv_if_exists .env.local` line,
+adding that line first if the file has none.
 
 A bump is a change to `kenn.rev` alone. The file is watched, so moving it
 rebuilds on the next load.
 
 **If a build fails** — offline, or GitHub unreachable — the fragment keeps
 the previously built toolkit and says so. The layer comes up empty, with a
-`log_error`, only when nothing has been built yet, or when there is no
-revision at all (an empty or missing `kenn.rev` and no `KENN_REV`).
+`log_error`, when nothing usable has been built yet (none, or the earlier
+build's store path was collected), or when the revision reads as empty: an
+empty or missing `kenn.rev` and no `KENN_REV`, or a value that opens with
+whitespace (a limit the fragment's comment names).
 
 **Free by default.** `kenn-io-toolkit-all` adds `kenn-forge` (Elastic-2.0,
 unfree; the flake's own `allowUnfreePredicate` covers it, so switching
