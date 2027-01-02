@@ -5,11 +5,37 @@
 # Watch before reading, so moving the pin retriggers the reload.
 watch_file "$direnv_root/.envrcs/kenn.rev"
 
-# KENN_REV overrides the pin: a commit, tag, or slash-free branch. Export it;
-# a one-shot `KENN_REV=x direnv reload` never reaches the eval. Empty pin
-# refuses: `github:owner/repo/` would silently float on the default branch.
-kenn_rev="${KENN_REV:-$(cat "$direnv_root/.envrcs/kenn.rev" 2>/dev/null || true)}"
+# KENN_REV overrides the pin: a commit, tag, or slash-free branch. Export it,
+# or set it in .env.local; a one-shot `KENN_REV=x direnv reload` never reaches
+# the eval. Empty pin refuses: `github:owner/repo/` would silently float on the
+# default branch. Of each, the text before the first whitespace counts, so the
+# pin's line can carry a trailing comment. An accepted limit
+# (decision=kenn-rev-first-token): a kenn.rev opening with whitespace reads as
+# empty and is refused, and one whose first line is a `#` comment builds `#`.
+kenn_pin=$(cat "$direnv_root/.envrcs/kenn.rev" 2>/dev/null || true)
+kenn_pin="${kenn_pin%%[[:space:]]*}"
+kenn_rev="${KENN_REV:-$kenn_pin}"
 kenn_rev="${kenn_rev%%[[:space:]]*}"
+# On every load, not once: an override left in .env.local otherwise holds the
+# checkout off the pin silently, and nothing says so when the pin moves. It
+# names the revision asked for, before the build: if that build fails, the
+# fallback line below says an earlier toolkit is in use, whichever revision it
+# was built from (an accepted limit, decision=kenn-override-message-is-intent).
+if [ -n "${KENN_REV:-}" ] && [ "$kenn_rev" != "$kenn_pin" ]; then
+    log_status "kenn: KENN_REV=$kenn_rev overrides pinned ${kenn_pin:-(none)}; to build the pin, delete KENN_REV from .envrcs/.env.local, or unset it if exported"
+# .env.local sets a value that has not reached this line: the .envrc.user
+# that sourced this loads .env.local after it, or not at all. direnv's own
+# dotenv parse says what the file sets, so every spelling direnv accepts
+# counts, and a file it rejects does not. Of the value, the text before the
+# first whitespace counts, as on the kenn line below: one that is empty by
+# then is no override there, so it is not reported here.
+# Silent when the file cannot be read or direnv cannot be run; a .envrc.user
+# that loads .env.local reports an unreadable one itself.
+elif [ -z "${KENN_REV:-}" ] && grep -qs KENN_REV "$direnv_root/.envrcs/.env.local" &&
+    kenn_late=$(eval "$("${direnv:-direnv}" dotenv bash "$direnv_root/.envrcs/.env.local" 2>/dev/null)" &&
+        printf '%s' "${KENN_REV:-}") && kenn_late="${kenn_late%%[[:space:]]*}" && [ -n "$kenn_late" ]; then
+    log_status "kenn: .envrcs/.env.local sets KENN_REV=$kenn_late, but it had not been loaded when this line ran, so the pin builds; in .envrcs/.envrc.user, put dotenv_if_exists .env.local above source_env .envrc.user.kenn (.envrcs/README.md, \"kenn\")"
+fi
 kenn_flake="github:xorq-labs/devcontainer/${kenn_rev}?dir=nix/kenn"
 # Not -all: it adds kenn-forge (unfree, Elastic-2.0), a licensing call rather
 # than a template default.
