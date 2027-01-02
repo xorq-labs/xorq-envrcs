@@ -429,7 +429,9 @@ commit above.
 - **A tool is maintained only with all four parts:** a derivation in
   `source-build.nix`, its `--source` bump mode, guard coverage in §6, and its
   bullet under [Building from source](#building-from-source). Tools graduate,
-  and can leave, one at a time.
+  and can leave, one at a time. The first three are the shape agreement above
+  (`test:` §6). `unguarded:` the bullet: no suite reads this README, so a
+  graduated tool with no bullet passes everything.
 - **A pin may include generated files.** Where upstream ships no `bun.nix`,
   `update.py --source` generates `bun/<repo>.nix` (named in
   `SOURCE_BUILD_BUN_NIX`) before the first build round, and, when it had to
@@ -443,9 +445,13 @@ commit above.
   (`test:` §6; `tool:` `update.py` refuses to write an expression where the
   rewrite missed; a stale file fails the build). The generator is this
   flake's own `bun2nix` (`apps.bun2nix`), because `bun.nix` has no schema
-  stability across bun2nix versions.
+  stability across bun2nix versions. `unguarded:` `apps.bun2nix` and the
+  `bun2nix` that `source-build.nix` is called with both come from the one
+  `bun2nix` flake input, so they agree while `update.py` runs `nix run
+  .#bun2nix`; no suite checks that it does.
 - **Source builds are host-platform only.** Cross-building the cgo tools to
-  darwin is out of scope until one needs it.
+  darwin is out of scope until one needs it. `unguarded:` a scope statement;
+  checking it would need a darwin builder, which nothing here runs.
 - `unguarded:` `flake.nix`'s `goPinned` (one Go version and hash shared by
   every source build) has no bump tool or test. A wrong pin breaks every
   source build at once, loudly.
