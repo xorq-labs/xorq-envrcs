@@ -15,12 +15,11 @@ stand-in `nix`, and `.envrc.kata` with a stand-in or refusing `sops_wrap`; with
 It also holds the kenn-io toolkit flake, `nix/kenn/`: the seven kenn-io
 CLIs (kata among them) and their pins. Move its pins with `bin/bump-kenn`;
 `tests/test-bump-kenn.sh` guards it. What it enforces and why:
-[`nix/kenn/README.md`](nix/kenn/README.md#rules). No fragment builds from
-this copy yet: `.envrcs/.envrc.user.kenn` builds xorq-labs/devcontainer's
-flake at the commit in `.envrcs/kenn.rev` (or at a per-user `KENN_REV`
-override, which wins over it: [`.envrcs/README.md`](.envrcs/README.md#kenn)),
-so a bump here reaches no direnv shell until that fragment is pointed at this
-repo.
+[`nix/kenn/README.md`](nix/kenn/README.md#rules). `.envrcs/.envrc.user.kenn`
+builds this flake at the commit in `.envrcs/kenn.rev` (or at a per-user
+`KENN_REV` override, which wins over it:
+[`.envrcs/README.md`](.envrcs/README.md#kenn)), so a bump here reaches a
+direnv shell once `kenn.rev` moves to a commit that carries it.
 
 ## three layers
 

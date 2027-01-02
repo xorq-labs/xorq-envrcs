@@ -485,13 +485,13 @@ kenn_load() {
     fi
 }
 builds() {
-    grep -qxF -- "--extra-experimental-features nix-command flakes build --out-link $1/.direnv/kenn-toolkit github:xorq-labs/devcontainer/$2?dir=nix/kenn#kenn-io-toolkit" "$1.nix"
+    grep -qxF -- "--extra-experimental-features nix-command flakes build --out-link $1/.direnv/kenn-toolkit git+https://github.com/xorq-labs/xorq-envrcs?$2&dir=nix/kenn#kenn-io-toolkit" "$1.nix"
 }
 overrides() { grep -q '^log_status: kenn: KENN_REV=.* overrides pinned' "$1"; }
 
 r=$work/n1
 kenn_load "$r" 'aaa111 # a comment after the pin' -
-check "kenn: builds the first token of kenn.rev" builds "$r" aaa111
+check "kenn: builds the first token of kenn.rev" builds "$r" ref=aaa111
 check "kenn: ... and puts it on PATH" grep -qF "PATH_add: $r/.direnv/kenn-toolkit/bin" "$r.err"
 check "kenn: ... and its share/ first on XDG_DATA_DIRS, before the spec default" \
     grep -qxF "XDG_DATA_DIRS=$r/.direnv/kenn-toolkit/share:/usr/local/share:/usr/share" "$r.err"
@@ -510,14 +510,14 @@ check "kenn: an XDG_DATA_DIRS already set is kept, after share/" \
 r=$work/n2
 override_msg='log_status: kenn: KENN_REV=bbb222 overrides pinned aaa111; to build the pin, delete KENN_REV from .envrcs/.env.local, or unset it if exported'
 kenn_load "$r" aaa111 bbb222
-check "kenn: KENN_REV builds instead of the pin" builds "$r" bbb222
+check "kenn: KENN_REV builds instead of the pin" builds "$r" ref=bbb222
 check "kenn: ... and says it overrides the pin, and how to go back" grep -qxF "$override_msg" "$r.err"
 KENN_REV=bbb222 PATH=$work/nix-ok:$PATH load "$r" .envrc.user.kenn >/dev/null
 check "kenn: ... and says so again on the next load" grep -qxF "$override_msg" "$r.err"
 
 r=$work/n7
 kenn_load "$r" aaa111 'bbb222 trailing'
-check "kenn: KENN_REV's first token is what builds" builds "$r" bbb222
+check "kenn: KENN_REV's first token is what builds" builds "$r" ref=bbb222
 check "kenn: ... and what the message names" grep -q '^log_status: kenn: KENN_REV=bbb222 overrides' "$r.err"
 r=$work/n8
 kenn_load "$r" aaa111 'aaa111 trailing'
@@ -525,8 +525,31 @@ check "kenn: KENN_REV whose first token is the pin is no override" eval "! overr
 
 r=$work/n9
 kenn_load "$r" aaa111 ''
-check "kenn: an empty KENN_REV builds the pin" builds "$r" aaa111
+check "kenn: an empty KENN_REV builds the pin" builds "$r" ref=aaa111
 check "kenn: ... and is no override" eval "! overrides '$r.err'"
+
+# git+https takes a commit as rev= only as a full 40-hex sha; anything else
+# goes as ref=, which is how a tag or branch is named, and which git cannot
+# fetch for an abbreviated sha.
+sha40=47844da4634d372ec0c77dc1ba17c1abbc29aa3a
+r=$work/n9a
+kenn_load "$r" "$sha40" -
+check "kenn: a full 40-hex pin builds as rev=" builds "$r" "rev=$sha40"
+r=$work/n9b
+kenn_load "$r" aaa111 "$sha40"
+check "kenn: a full 40-hex KENN_REV builds as rev=" builds "$r" "rev=$sha40"
+r=$work/n9c
+kenn_load "$r" "${sha40%?}" -
+check "kenn: a 39-hex pin builds as ref=" builds "$r" "ref=${sha40%?}"
+r=$work/n9d
+kenn_load "$r" "${sha40}0" -
+check "kenn: a 41-hex pin builds as ref=" builds "$r" "ref=${sha40}0"
+r=$work/n9e
+kenn_load "$r" 47844DA4634D372EC0C77DC1BA17C1ABBC29AA3A -
+check "kenn: a 40-character pin with uppercase hex builds as ref=" builds "$r" ref=47844DA4634D372EC0C77DC1BA17C1ABBC29AA3A
+r=$work/n9f
+kenn_load "$r" aaa111 kenn-2027.01.0
+check "kenn: a tag builds as ref=" builds "$r" ref=kenn-2027.01.0
 
 # nix that fails: with no earlier build the layer is an error; with one, it
 # is kept and put on PATH.
@@ -539,10 +562,14 @@ cp "$repo/.envrcs/.envrc.user.kenn" "$r/.envrcs/"
 echo aaa111 >"$r/.envrcs/kenn.rev"
 (unset KENN_REV; PATH=$work/nix-fail:$PATH load "$r" .envrc.user.kenn >/dev/null)
 check "kenn: a failed first build is an error" grep -q '^log_error: kenn: could not build' "$r.err"
+check "kenn: ... naming the flake it tried" \
+    grep -qxF "log_error: kenn: could not build git+https://github.com/xorq-labs/xorq-envrcs?ref=aaa111&dir=nix/kenn#kenn-io-toolkit" "$r.err"
 check "kenn: ... and puts nothing on PATH" eval "! grep -q '^PATH_add:' '$r.err'"
 mkdir -p "$r/.direnv/kenn-toolkit/bin"
 (unset KENN_REV; PATH=$work/nix-fail:$PATH load "$r" .envrc.user.kenn >/dev/null)
 check "kenn: a failed build keeps an earlier one" grep -q '^log_status: kenn: build failed -- using previously built toolkit' "$r.err"
+check "kenn: ... and says only that" \
+    grep -qxF "log_status: kenn: build failed -- using previously built toolkit" "$r.err"
 check "kenn: ... on PATH" grep -qF "PATH_add: $r/.direnv/kenn-toolkit/bin" "$r.err"
 # A link left with no bin/ under it (a store path that lacks one) is no
 # earlier toolkit: the failed build is an error, as on a first build.
@@ -581,7 +608,7 @@ if command -v direnv >/dev/null; then
         kenn_late "$r" "$v" -
         check "kenn: .env.local line [$v] not yet loaded is reported" \
             grep -qxF 'log_status: kenn: .envrcs/.env.local sets KENN_REV=bbb222, but it had not been loaded when this line ran, so the pin builds; in .envrcs/.envrc.user, put dotenv_if_exists .env.local above source_env .envrc.user.kenn (.envrcs/README.md, "kenn")' "$r.err"
-        check "kenn: ... and the pin builds" builds "$r" aaa111
+        check "kenn: ... and the pin builds" builds "$r" ref=aaa111
     done
     # Each is one dotenv reads as empty or unset, or rejects (rc 1).
     for v in 'KENN_REV=' '# KENN_REV=bbb222' 'KENN_REV=""' "KENN_REV=''" 'KENN_REV= # empty' \
@@ -639,11 +666,11 @@ fi
 r=$work/n3
 kenn_load "$r" 'aaa111 # a comment' aaa111
 check "kenn: KENN_REV equal to the pin is no override" eval "! overrides '$r.err'"
-check "kenn: ... and builds the pin" builds "$r" aaa111
+check "kenn: ... and builds the pin" builds "$r" ref=aaa111
 
 r=$work/n4
 kenn_load "$r" - bbb222
-check "kenn: KENN_REV with no kenn.rev builds it" builds "$r" bbb222
+check "kenn: KENN_REV with no kenn.rev builds it" builds "$r" ref=bbb222
 check "kenn: ... and says there is no pin" \
     grep -q '^log_status: kenn: KENN_REV=bbb222 overrides pinned (none)' "$r.err"
 
