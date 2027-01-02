@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Tests .envrcs/.envrc.gitignore and .envrcs/.envrc.from-template, and the
-# direnv dotenv step of .envrcs/.envrc.sops's use_sops, in scratch git repos.
+# Tests .envrcs/.envrc.gitignore and .envrcs/.envrc.from-template, the
+# direnv dotenv step of .envrcs/.envrc.sops's use_sops, .envrcs/.envrc.user.kenn
+# with a stand-in nix, and .envrcs/.envrc.kata's refusals, in scratch git repos.
 #
 # Each case loads a fragment through a source_env that pushd's into .envrcs/
 # as direnv's does, so a path missing its $direnv_root prefix fails here as
 # it would under direnv. It runs the fragment in direnv's default mode, not
 # strict_env, so a failing command inside it reaches the case's checks
 # rather than ending the run; the strict_env cases at the end load under
-# strict_env as well. watch_file, log_status and log_error are stubs (the
-# first records its arguments in $direnv_root.watch); direnv itself is not
-# needed. Needs bash, git, awk and install.
+# strict_env as well. watch_file, log_status, log_error, PATH_add and has are
+# stubs (the first records its arguments in $direnv_root.watch); direnv and
+# nix themselves are not needed. Needs bash, git, awk and install.
 #
 # Usage: tests/test-fragments.sh   (tests the working tree it sits in)
 set -euo pipefail
@@ -57,6 +58,8 @@ loader='
     watch_file() { printf "%s\n" "$@" >>"$direnv_root.watch"; }
     log_status() { echo "log_status: $*" >&2; }
     log_error() { echo "log_error: $*" >&2; }
+    PATH_add() { echo "PATH_add: $*" >&2; }
+    has() { type "$1" >/dev/null 2>&1; }
     source_env() {
         pushd "$(dirname "$1")" >/dev/null
         . "./${1##*/}"
@@ -432,6 +435,115 @@ chmod +x "$r/bin/sops" "$r/bin/direnv"
 echo '. ./.envrc.sops; use_sops "$direnv_root/bundle"; echo "use_sops rc=$? GOOD=${GOOD-unset}" >&2' >"$r/.envrcs/.envrc.probe"
 PATH=$r/bin:$PATH load "$r" .envrc.probe >/dev/null
 check "sops: a bundle direnv accepts loads" grep -qx 'use_sops rc=0 GOOD=ok' "$r.err"
+
+# --- .envrc.user.kenn ---
+
+# nix is a stand-in that records its arguments in $r.nix and succeeds; no
+# case builds anything. $1 is the checkout, $2 what kenn.rev holds ("-" for
+# no kenn.rev), $3 KENN_REV ("-" for unset).
+mkdir "$work/nix-ok"
+printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$*" >>"$direnv_root.nix"' >"$work/nix-ok/nix"
+chmod +x "$work/nix-ok/nix"
+kenn_load() {
+    scratch_repo "$1"
+    cp "$repo/.envrcs/.envrc.user.kenn" "$1/.envrcs/"
+    [ "$2" = - ] || printf '%s\n' "$2" >"$1/.envrcs/kenn.rev"
+    if [ "$3" = - ]; then
+        (unset KENN_REV; PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null)
+    else
+        KENN_REV=$3 PATH=$work/nix-ok:$PATH load "$1" .envrc.user.kenn >/dev/null
+    fi
+}
+builds() { grep -qF "build --out-link $1/.direnv/kenn-toolkit github:xorq-labs/devcontainer/$2?dir=nix/kenn#kenn-io-toolkit" "$1.nix"; }
+overrides() { grep -q '^log_status: kenn: KENN_REV=.* overrides pinned' "$1"; }
+
+r=$work/n1
+kenn_load "$r" 'aaa111 # a comment after the pin' -
+check "kenn: builds the first token of kenn.rev" builds "$r" aaa111
+check "kenn: ... and puts it on PATH" grep -qF "PATH_add: $r/.direnv/kenn-toolkit/bin" "$r.err"
+check "kenn: ... with no override, says nothing of one" eval "! overrides '$r.err'"
+check "kenn: ... and reports no error" no_errors "$r.err"
+
+r=$work/n2
+kenn_load "$r" aaa111 bbb222
+check "kenn: KENN_REV builds instead of the pin" builds "$r" bbb222
+check "kenn: ... and every load says it overrides the pin" \
+    grep -qx 'log_status: kenn: KENN_REV=bbb222 overrides pinned aaa111; unset it to build the pin' "$r.err"
+
+r=$work/n3
+kenn_load "$r" 'aaa111 # a comment' aaa111
+check "kenn: KENN_REV equal to the pin is no override" eval "! overrides '$r.err'"
+check "kenn: ... and builds the pin" builds "$r" aaa111
+
+r=$work/n4
+kenn_load "$r" - bbb222
+check "kenn: KENN_REV with no kenn.rev builds it" builds "$r" bbb222
+check "kenn: ... and says there is no pin" \
+    grep -q '^log_status: kenn: KENN_REV=bbb222 overrides pinned (none)' "$r.err"
+
+r=$work/n5
+kenn_load "$r" '' -
+check "kenn: an empty kenn.rev is refused" grep -q '^log_error: kenn: no revision' "$r.err"
+check "kenn: ... before nix runs" test ! -e "$r.nix"
+r=$work/n6
+kenn_load "$r" - -
+check "kenn: no kenn.rev is refused" grep -q '^log_error: kenn: no revision' "$r.err"
+check "kenn: ... before nix runs" test ! -e "$r.nix"
+
+# .envrc.user.template: KENN_REV from .env.local reaches the kenn line only
+# if .env.local loads first; the kata line comes after the kenn line (the
+# kenn layer brings the kata the wrapper runs).
+line_of() { grep -n "$1" "$repo/.envrcs/.envrc.user.template" | head -1 | cut -d: -f1; }
+dotenv_line=$(line_of '^dotenv_if_exists \.env\.local$')
+kenn_line=$(line_of '^# source_env \.envrc\.user\.kenn$')
+kata_line=$(line_of '^# source_env \.envrc\.kata$')
+check "user template: loads .env.local before the kenn line" \
+    test -n "$dotenv_line" -a -n "$kenn_line" -a "${dotenv_line:-0}" -lt "${kenn_line:-0}"
+check "user template: ... and the kata line after the kenn line" \
+    test -n "$kata_line" -a "${kenn_line:-0}" -lt "${kata_line:-0}"
+
+# --- .envrc.kata ---
+
+# Each case starts with both tokens ambient, as a global shell or a secrets
+# layer exporting a whole bundle would leave them, and prints what is set
+# after the load.
+kata_load() { # <checkout> <KATA_TEAM_SERVER or "-" for unset> [probe prefix]
+    scratch_repo "$1"
+    cp "$repo"/.envrcs/{.envrc.kata,.envrc.sops,sops-*} "$1/.envrcs/"
+    printf '%s\n' "${3:-}" '. ./.envrc.kata' \
+        'echo "after: KATA_SERVER=${KATA_SERVER-unset} KATA_AUTH_TOKEN=${KATA_AUTH_TOKEN-unset} KATA_TEAM_TOKEN=${KATA_TEAM_TOKEN-unset}" >&2' \
+        >"$1/.envrcs/.envrc.probe"
+    if [ "$2" = - ]; then
+        (unset KATA_TEAM_SERVER KATA_SERVER
+         KATA_AUTH_TOKEN=ambient KATA_TEAM_TOKEN=ambient load "$1" .envrc.probe >/dev/null)
+    else
+        (unset KATA_SERVER
+         KATA_TEAM_SERVER=$2 KATA_AUTH_TOKEN=ambient KATA_TEAM_TOKEN=ambient load "$1" .envrc.probe >/dev/null)
+    fi
+}
+nothing_set='after: KATA_SERVER=unset KATA_AUTH_TOKEN=unset KATA_TEAM_TOKEN=unset'
+
+r=$work/q1
+kata_load "$r" -
+check "kata: no KATA_TEAM_SERVER is an error that names it" \
+    grep -q '^log_error: .*KATA_TEAM_SERVER unset' "$r.err"
+check "kata: ... sets no KATA_SERVER and unsets both ambient tokens" grep -qx "$nothing_set" "$r.err"
+
+r=$work/q2
+kata_load "$r" http://100.64.0.1:7777
+check "kata: no token bundle is an error that names the bundle" \
+    grep -q '^log_error: .*the token bundle is .envrcs/.env.secrets.kata.sops-encrypted' "$r.err"
+check "kata: ... after sops_wrap's own reason" \
+    grep -q '^log_error: sops_wrap kata: no bundle at' "$r.err"
+check "kata: ... sets no KATA_SERVER and unsets both ambient tokens" grep -qx "$nothing_set" "$r.err"
+
+# The positive twin: a sops_wrap stand-in that succeeds. The server is
+# exported; the ambient tokens are still unset.
+r=$work/q3
+kata_load "$r" http://100.64.0.1:7777 'sops_wrap() { return 0; }'
+check "kata: a wrapped kata exports KATA_SERVER and unsets both ambient tokens" \
+    grep -qx 'after: KATA_SERVER=http://100.64.0.1:7777 KATA_AUTH_TOKEN=unset KATA_TEAM_TOKEN=unset' "$r.err"
+check "kata: ... and reports no error" no_errors "$r.err"
 
 # --- both, under strict_env ---
 

@@ -4,10 +4,11 @@
 # source_env .envrc.user.uv
 # source_env .envrc.user.flake
 
-# Optional, additive to either choice above: kenn-io toolkit on PATH.
-# source_env .envrc.user.kenn
-
 dotenv_if_exists .env.local
+
+# Optional, additive to either choice above: kenn-io toolkit on PATH. After
+# .env.local, which can hold KENN_REV.
+# source_env .envrc.user.kenn
 
 # Optional: kata calls go to the team server. After .env.local, which can
 # hold KATA_TEAM_SERVER.

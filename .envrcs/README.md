@@ -670,13 +670,24 @@ builds `github:xorq-labs/devcontainer/<rev>?dir=nix/kenn`. The pin lives in
 a file rather than in the fragment so that anything else needing the same
 toolkit — CI, say — can read the same revision. An empty or missing
 `kenn.rev` is an error, not a fall back to devcontainer's default branch.
-To try an upgrade before moving the pin, export `KENN_REV` (a commit, tag, or
-slash-free branch); it persists across reloads until unset:
+To try an upgrade before moving the pin, set `KENN_REV` (a commit, tag, or
+slash-free branch). Exported in the shell, it lasts until unset:
 
 ```sh
 export KENN_REV=main; direnv reload   # try it
 unset KENN_REV; direnv reload         # back to the pin
 ```
+
+For an override that outlives the shell, put `KENN_REV=<rev>` in
+`.env.local`, which is yours and untracked, so the checkout stays clean.
+Either way, every load prints `kenn: KENN_REV=<rev> overrides pinned <pin>`
+while the two differ, so a forgotten override shows, including once the pin
+moves past it.
+
+**An `.envrc.user` older than this** loads `.env.local` after the kenn line,
+so a `KENN_REV` set there never reaches the fragment, and nothing says so.
+It is never regenerated: move `dotenv_if_exists .env.local` above
+`source_env .envrc.user.kenn` by hand, as `.envrc.user.template` has it.
 
 A bump is a change to `kenn.rev` alone. The file is watched, so moving it
 rebuilds on the next load.
@@ -911,8 +922,8 @@ Deliberately not done, so they are not mistaken for oversights:
 │   └── .envrc.sops → use_sops on encrypted .env files; defines sops_wrap
 └── source_env_if_exists .envrcs/.envrc.user
     ├── one of: .envrc.user.{uv,flake}
-    ├── optionally also: .envrc.user.kenn → kenn-io toolkit on PATH
     ├── dotenv_if_exists .env.local → per-user non-secret values, if configured
+    ├── optionally also: .envrc.user.kenn → kenn-io toolkit on PATH
     └── optionally: .envrc.kata → kata calls to the team server,
                                   token per call via sops_wrap
 ```

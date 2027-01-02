@@ -5,11 +5,19 @@
 # Watch before reading, so moving the pin retriggers the reload.
 watch_file "$direnv_root/.envrcs/kenn.rev"
 
-# KENN_REV overrides the pin: a commit, tag, or slash-free branch. Export it;
-# a one-shot `KENN_REV=x direnv reload` never reaches the eval. Empty pin
-# refuses: `github:owner/repo/` would silently float on the default branch.
-kenn_rev="${KENN_REV:-$(cat "$direnv_root/.envrcs/kenn.rev" 2>/dev/null || true)}"
+# KENN_REV overrides the pin: a commit, tag, or slash-free branch. Export it,
+# or set it in .env.local; a one-shot `KENN_REV=x direnv reload` never reaches
+# the eval. Empty pin refuses: `github:owner/repo/` would silently float on the
+# default branch. The first token of each counts, so a pin can carry a comment.
+kenn_pin=$(cat "$direnv_root/.envrcs/kenn.rev" 2>/dev/null || true)
+kenn_pin="${kenn_pin%%[[:space:]]*}"
+kenn_rev="${KENN_REV:-$kenn_pin}"
 kenn_rev="${kenn_rev%%[[:space:]]*}"
+# On every load, not once: an override left in .env.local otherwise holds the
+# checkout off the pin silently, and nothing says so when the pin moves.
+if [ -n "${KENN_REV:-}" ] && [ "$kenn_rev" != "$kenn_pin" ]; then
+    log_status "kenn: KENN_REV=$kenn_rev overrides pinned ${kenn_pin:-(none)}; unset it to build the pin"
+fi
 kenn_flake="github:xorq-labs/devcontainer/${kenn_rev}?dir=nix/kenn"
 # Not -all: it adds kenn-forge (unfree, Elastic-2.0), a licensing call rather
 # than a template default.
