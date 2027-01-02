@@ -60,8 +60,9 @@ own and does not track the template, and then nothing is generated.
 .envrcs/.env.secrets.kata.sops-encrypted
 ```
 
-This is the whole of `.gitignore.template` minus its three `/.gitignore*`
-lines; if the two ever drift, that file is the source of truth.
+This is the whole of `.gitignore.template` minus its `/.gitignore*` lines
+and its `/nix/kenn/result*` pair, which only this repo's own flake needs; if
+the two ever drift, that file is the source of truth.
 
 Until you do, `direnv allow` creates neither `.envrcs/.envrc.secrets` nor
 `.envrcs/.envrc.user`, and logs an error for each: `.envrc.from-template`
