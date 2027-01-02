@@ -717,7 +717,10 @@ rebuilds on the next load.
 **Moved from devcontainer.** Until 2027-01 the flake lived in
 xorq-labs/devcontainer, and the fragment built from there. A repo that
 copies this layout takes the new `.envrc.user.kenn` and a `kenn.rev` naming
-an xorq-envrcs commit in one change. A devcontainer commit is not in this
+an xorq-envrcs commit in one change: the full sha of the commit a `kenn-*`
+tag points at (`git ls-remote --tags https://github.com/xorq-labs/xorq-envrcs
+'kenn-*'`; an annotated tag's `^{}` line is its commit), whose tag notes list
+each tool's version. A devcontainer commit is not in this
 repo, so where nix has never fetched it, a `kenn.rev` or a `KENN_REV` (in
 `.env.local` or the shell) still naming one fails to build, and the failure
 message says this is a likely cause. Where nix HAS fetched it — any machine
@@ -725,8 +728,18 @@ that built the old pin — it builds anyway, silently: nix 2.34.8 keys its
 fetcher cache by commit alone, so
 `github:xorq-labs/xorq-envrcs/<devcontainer commit>` resolves from the
 cache, `--refresh` included, and the old toolkit goes on PATH with no
-message. After the move, check that `kenn.rev` and any `KENN_REV` name an
-xorq-envrcs commit; `kata version` shows which toolkit loaded.
+message. After the move, check each of `kenn.rev` and any `KENN_REV`:
+
+```sh
+gh api "repos/xorq-labs/xorq-envrcs/commits/$(head -n1 .envrcs/kenn.rev)" --jq .sha
+```
+
+prints the full sha for an xorq-envrcs commit, and fails with `No commit
+found for SHA` (HTTP 422) for a devcontainer one. Then `kata version` must
+print the kata version the pinned commit's `nix/kenn/sources.json` names
+(`gh api "repos/xorq-labs/xorq-envrcs/contents/nix/kenn/sources.json?ref=<sha>"
+-H 'Accept: application/vnd.github.raw' | jq -r .kata.version`); at
+`47844da`, the first commit with the flake here, that is 0.24.0.
 
 **If a build fails** — offline, or GitHub unreachable — the fragment keeps
 the previously built toolkit and says so. The layer comes up empty, with a
